@@ -86,20 +86,33 @@ function sample(L,r,g,b,out){
   for(let i=0;i<3;i++){const q=o+i,a=d[q]+(d[q+X]-d[q])*fr,e=d[q+Y]+(d[q+X+Y]-d[q+Y])*fr,h=d[q+Z]+(d[q+X+Z]-d[q+Z])*fr,k=d[q+Y+Z]+(d[q+X+Y+Z]-d[q+Y+Z])*fr,u=a+(e-a)*fg,w=h+(k-h)*fg;out[i]=u+(w-u)*fb}
 }
 const lin=x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4,enc=x=>x<=0?0:x<=.0031308?x*12.92:1.055*x**(1/2.4)-.055;
+// f: 光の量→Logの値、g: Logの値→光の量、m: sRGBの原色→そのLogの原色
 const LOG={
   // Xiaomi Log（BT.2020）。R0,Rt,c,β,γ,δ は Xiaomi Log Profile White Paper の値
-  milog:{m:[.627404,.329283,.043313,.069097,.919540,.011362,.016391,.088013,.895595],f:x=>x>=.01974185?.09271529*Math.log2(x+.01384578)+.6729185:x>-.09023729?18.10531998*(x+.09023729)**2:0},
-  vlog:{m:[.585196,.322578,.092226,.078641,.819545,.101814,.022747,.108567,.868686],f:x=>x<.01?5.6*x+.125:.241514*Math.log10(x+.00873)+.598206},
-  slog3:{m:[.566107,.342530,.091363,.070350,.809490,.120160,.019960,.111830,.868210],f:x=>x>=.01125?(420+Math.log10((x+.01)/.19)*261.5)/1023:(x*76.2102946929/.01125+95)/1023}
+  milog:{m:[.627404,.329283,.043313,.069097,.919540,.011362,.016391,.088013,.895595],g:v=>v>=.21899?2**((v-.6729185)/.09271529)-.01384578:Math.sqrt(Math.max(v,0)/18.10531998)-.09023729,f:x=>x>=.01974185?.09271529*Math.log2(x+.01384578)+.6729185:x>-.09023729?18.10531998*(x+.09023729)**2:0},
+  vlog:{m:[.585196,.322578,.092226,.078641,.819545,.101814,.022747,.108567,.868686],g:v=>v<.181?(v-.125)/5.6:10**((v-.598206)/.241514)-.00873,f:x=>x<.01?5.6*x+.125:.241514*Math.log10(x+.00873)+.598206},
+  slog3:{m:[.566107,.342530,.091363,.070350,.809490,.120160,.019960,.111830,.868210],g:v=>v>=171.2102946929/1023?10**((v*1023-420)/261.5)*.19-.01:(v*1023-95)*.01125/76.2102946929,f:x=>x>=.01125?(420+Math.log10((x+.01)/.19)*261.5)/1023:(x*76.2102946929/.01125+95)/1023}
 };
+// 普通の写真や動画は、もうコントラストと彩度が付いて明るい所も頭打ちになっている。
+// Log用のLUTを重ねると濃くなりすぎるので、撮影時の光に近い、なだらかな状態に戻してからLogにする
+const widen=y=>y<=0?y:.18*(5*y/(1-.83*Math.min(y,1)))**.72;
+const TO2020=LOG.milog.m,mul=(m,a,b,c,i)=>m[i]*a+m[i+1]*b+m[i+2]*c;
 // 明るさ・色温度・Log変換・LUTを1つの表にまとめる
+// o.from: Logで撮った素材ならそのLogの名前。o.p2020: ブラウザがBT.2020からsRGBに変えてしまった素材（元の値に戻してから使う）
 function buildTable(lut,o,n=33){
-  const T=new Float32Array(n*n*n*3),gain=2**o.exp,wr=2**(o.temp*.35),wb=2**(-o.temp*.35),wg=2**(-o.tint*.25),q=[0,0,0],G=LOG[o.log];let p=0;
+  const T=new Float32Array(n*n*n*3),gain=2**o.exp,k=[gain*2**(o.temp*.35),gain*2**(-o.tint*.25),gain*2**(-o.temp*.35)],moved=o.exp||o.temp||o.tint,q=[0,0,0],G=LOG[o.log],A=LOG[o.from],v=new Array(n);let p=0;
+  for(let i=0;i<n;i++)v[i]=lin(i/(n-1));
   for(let b=0;b<n;b++)for(let g=0;g<n;g++)for(let r=0;r<n;r++){
-    const R=lin(r/(n-1))*gain*wr,g1=lin(g/(n-1))*gain*wg,B=lin(b/(n-1))*gain*wb,e=[enc(R),enc(g1),enc(B)];let x=e;
-    if(lut){
-      if(G){const m=G.m;sample(lut,G.f(m[0]*R+m[1]*g1+m[2]*B),G.f(m[3]*R+m[4]*g1+m[5]*B),G.f(m[6]*R+m[7]*g1+m[8]*B),q)}else sample(lut,e[0],e[1],e[2],q);
-      x=e.map((v,i)=>v+(q[i]-v)*o.mix)}
+    let e,x;
+    if(A){ // Logの素材：元のLogの値 → 光の量で明るさを調整 → Logの値 → LUT
+      e=[r/(n-1),g/(n-1),b/(n-1)];
+      if(o.p2020)e=[0,3,6].map(i=>enc(mul(TO2020,v[r],v[g],v[b],i)));
+      if(moved)e=e.map((c,i)=>Math.min(1,A.f(A.g(c)*k[i])));
+      x=e;if(lut){sample(lut,e[0],e[1],e[2],q);x=e.map((c,i)=>c+(q[i]-c)*o.mix)}
+    }else{
+      const l=[v[r]*k[0],v[g]*k[1],v[b]*k[2]];e=l.map(enc);x=e;
+      if(lut){if(G){const w=[widen(v[r])*k[0],widen(v[g])*k[1],widen(v[b])*k[2]];sample(lut,G.f(mul(G.m,...w,0)),G.f(mul(G.m,...w,3)),G.f(mul(G.m,...w,6)),q)}else sample(lut,e[0],e[1],e[2],q);
+        x=e.map((c,i)=>c+(q[i]-c)*o.mix)}}
     for(let i=0;i<3;i++)T[p++]=Math.max(0,Math.min(1,x[i]))*255}
   return{n,d:T};
 }

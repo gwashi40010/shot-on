@@ -32,7 +32,7 @@ class Grade{
     if(this.key!==T){this.key=T;const a=new Uint8Array(T.n**3*4);for(let i=0,j=0;i<a.length;i+=4){a[i]=T.d[j++]+.5;a[i+1]=T.d[j++]+.5;a[i+2]=T.d[j++]+.5;a[i+3]=255}g.activeTexture(g.TEXTURE1);g.texImage3D(g.TEXTURE_3D,0,g.RGBA8,T.n,T.n,T.n,0,g.RGBA,g.UNSIGNED_BYTE,a);g.uniform1f(this.n,T.n);g.activeTexture(g.TEXTURE0)}
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,src);g.drawArrays(g.TRIANGLES,0,3);return c}
 }
-const table=(c,lut=S.lut,log=S.log)=>luts[lut]&&S.mix>0||c.exp||c.temp||c.tint?buildTable(luts[lut],{exp:c.exp,temp:c.temp,tint:c.tint,mix:S.mix,log:c.isLog?"none":log}):null;
+const table=(c,lut=S.lut,log=S.log,n=33)=>luts[lut]&&S.mix>0||c.exp||c.temp||c.tint?buildTable(luts[lut],{exp:c.exp,temp:c.temp,tint:c.tint,mix:S.mix,log:c.isLog?"none":log,from:c.isLog?c.logKind||(LOG[log]?log:"milog"):"",p2020:c.p2020},n):null;
 
 // ---- 1コマの組み立て ----
 function setup(c,s,short){ // 枠と文字は先に1枚描いておき、毎コマ重ねる
@@ -81,7 +81,7 @@ async function readInfo(f){ // 動画に残っている機種名などを探す
         boxes(a,z,(k,s,e)=>{if(k==="ilst")boxes(s,e,(_,s2,e2,id)=>boxes(s2,e2,(d,s3,e3)=>{if(d==="data"&&keys[id-1])vals[keys[id-1]]=dec.decode(u.subarray(s3+8,e3)).replace(/\0+$/,"")}))})};
       boxes(8,b.byteLength,(k,s,e)=>{if(k==="meta")meta(s,e);if(k==="udta")boxes(s,e,(q,a,z)=>{if(q==="meta")meta(a,z);if(q==="©mak"||q==="©mod")vals[q]=dec.decode(u.subarray(a+4,z))})});
       const pick=r=>{const k=Object.keys(vals).find(x=>r.test(x));return k?vals[k].trim():""};
-      let make=pick(/manufacturer|\.make$/i),model=pick(/\.model$|\.model\b|marketname|marketing/i);
+      const rl=vals["com.xiaomi.record_log"];if(rl)t.log=rl==="1"?"milog":"";let make=pick(/manufacturer|\.make$/i),model=pick(/marketname|marketing/i)||pick(/\.model$|\.model\b/i);
       if(!model){ // カメラの動画（Exif・XML）
         for(let i=0;i<u.length-12;i++)if(u[i]===69&&u[i+1]===120&&u[i+2]===105&&u[i+3]===102&&u[i+4]===0&&(u[i+6]===73||u[i+6]===77)){try{const c=captions(readTiff(dv,i+6));if(c.model)return c}catch{}}
         const x=new TextDecoder("latin1").decode(u.length>4e6?u.subarray(u.length-4e6):u);make=(x.match(/<Manufacturer>([^<]{1,40})/)||x.match(/manufacturer="([^"]{1,40})/)||[])[1]||make;model=(x.match(/<ModelName>([^<]{1,40})/)||x.match(/modelName="([^"]{1,40})/)||[])[1]||""}
@@ -98,9 +98,9 @@ async function open(f){
   const at=await input.getPrimaryAudioTrack(),st=await vt.computePacketStats(120),w=await vt.getDisplayWidth(),h=await vt.getDisplayHeight(),first=await vt.getFirstTimestamp(),dur=await vt.computeDuration()-first,fps=Math.round(st.averagePacketRate);
   const v=document.createElement("video");v.playsInline=true;v.muted=true;v.preload="auto";const url=URL.createObjectURL(f);
   const k=Math.min(1,960/Math.max(w,h)),still=(await new CanvasSink(vt,{width:Math.round(w*k),height:Math.round(h*k),fit:"fill"}).getCanvas(first+Math.min(.3,dur/2)))?.canvas;
-  const codec=await vt.getCodecParameterString()||"",hdr=await vt.hasHighDynamicRange().catch(()=>false),t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
+  const cs=await vt.getColorSpace(),p2020=cs.primaries==="bt2020"&&!["pq","hlg"].includes(cs.transfer),codec=await vt.getCodecParameterString()||"",hdr=await vt.hasHighDynamicRange().catch(()=>false),t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
   const q=document.createElement("canvas"),z=132/Math.min(w,h);q.width=w*z;q.height=h*z;if(still)q.getContext("2d").drawImage(still,0,0,q.width,q.height);
-  return{url,file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr,codec,isLog:!hdr&&/^(hvc1|hev1)\.2\.|^avc1\.6E|^av01\..*\.10/i.test(codec)}}
+  return{url,file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr,codec,p2020,logKind:t.log||"",isLog:t.log!=null?!!t.log:!hdr&&/^(hvc1|hev1)\.2\.|^avc1\.6E|^av01\..*\.10/i.test(codec)}}
 $("fMov").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(!fs.length)return;pause();$("save").disabled=true;let bad="",add=null;
   for(let i=0;i<fs.length;i++){say(`読み込み中… ${i+1} / ${fs.length}`,0);try{const c=await open(fs[i]);list.push(c);add||=c}catch(x){bad=x.message}}
   $("save").disabled=false;say(bad,9000);if(add){cur=add;only(cur);seek(cur.in);sync();draw()}};
@@ -176,7 +176,7 @@ async function make(o){ // o: 大きさ・部品の選び方。失敗したら�
     ac=await okA()?"aac":await canEncodeAudio("opus",{numberOfChannels:2,sampleRate:48000,bitrate:160000})?"opus":null;if(ac){as=new AudioBufferSource({codec:ac,bitrate:ac==="aac"?192000:160000});out.addAudioTrack(as)}}
   stage="準備";await out.start();let done=0,sent=0;
   const audio=async to=>{stage="音";while(as&&sent<mix.length&&sent<to*48000){const n=Math.min(48000,mix.length-sent),b=new AudioBuffer({numberOfChannels:2,length:n,sampleRate:48000});for(const ch of[0,1])b.copyToChannel(mix.getChannelData(ch).subarray(sent,sent+n),ch);await as.add(b);sent+=n}stage="映像"};
-  try{for(const c of clips){const f=setup(c,S,short),T=table(c),s=f.src,crop={left:Math.round(s.x*c.w),top:Math.round(s.y*c.h),width:Math.round(s.w*c.w),height:Math.round(s.h*c.h)};
+  try{for(const c of clips){const f=setup(c,S,short),T=table(c,S.lut,S.log,65),s=f.src,crop={left:Math.round(s.x*c.w),top:Math.round(s.y*c.h),width:Math.round(s.w*c.w),height:Math.round(s.h*c.h)};
       const sink=new CanvasSink(c.vt,{width:f.r.w,height:f.r.h,fit:"fill",crop,poolSize:3}),ts=Array.from({length:c.n},(_,i)=>Math.min(c.first+c.in+i/fps+1e-4,c.first+c.dur-1e-3));let last=null,i=0;stage="映像の読み込み";
       for await(const w of sink.canvasesAtTimestamps(ts)){if(stop)throw new Error("stop");const im=w?.canvas||last;if(im){compose(g,f,G.run(im,T));last=im}stage="映像の書き出し";await vs.add(done/fps,1/fps);stage="映像の読み込み";done++;i++;
         if(done%5===0){await audio(done/fps+1);const p=Math.floor(done/N*100);$("pct").textContent=p+"%";$("bar").style.width=p+"%";await new Promise(r=>setTimeout(r))}}}
