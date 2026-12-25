@@ -9,6 +9,7 @@ const DEF={exp:0,temp:0,tint:0,mix:1,border:.025,zoom:1,pos:.5,tsize:1};
 const PER=["exp","temp","tint"]; // 写真ごとに覚える
 const SEG={layout:[["card","ぼかし背景"],["only","枠だけ"],["full","いっぱい"]],asp:[[.8,"4:5"],[1,"1:1"],[.5625,"9:16"],[4/3,"4:3"],[16/9,"16:9"]],frame:[["white","白い枠"],["black","黒い枠"]],mcol:[["maker","メーカーの色"],["match","枠に合わせる"],["pick","自分で選ぶ"]]};
 const TX=[["model","機種名"],["lens","レンズ名"],["focal","焦点距離"],["f","F値"],["ss","シャッター"],["iso","ISO"],["memo","ひとこと"]];
+const FREE="film";
 const luts={},list=[];let cur=null,before=false,timer=0,busy=false;
 
 // 見本の写真（海と夕日の絵）
@@ -38,7 +39,7 @@ function sync(){
   for(const[k]of TX)if(document.activeElement!==$("t_"+k))$("t_"+k).value=cur.t[k];
   $("text").value=S.text?"1":"0";$("cus").value=S.cus;$("log").value=S.log;$("size").value=S.size;
   $("aspWrap").hidden=S.layout==="only";$("w_zoom").hidden=S.layout!=="card";$("w_pos").hidden=S.layout!=="full";$("cusWrap").hidden=S.mcol!=="pick";
-  const has=!!(S.lut&&luts[S.lut]);$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").disabled=!has;$("reread").hidden=!!cur.demo;
+  const has=!!(S.lut&&luts[S.lut]);$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").disabled=!has;$("lutDel").hidden=S.lut===FREE;$("reread").hidden=!!cur.demo;
   marks();
   $("strip").hidden=!list.length;$("strip").innerHTML=list.map((p,i)=>`<button type="button" data-i="${i}" aria-label="${i+1}枚目" aria-current="${p===cur}"><img src="${p.thumb}" alt="">${p.saved?"<i>✓</i>":""}</button>`).join("");
   $("save").textContent=cur.demo?"保存する":list.length>1?"保存して次へ":"保存する";
@@ -58,8 +59,9 @@ const db=new Promise(r=>{try{const q=indexedDB.open("shoton-luts",1);q.onupgrade
 const store=async(m,...a)=>{const d=await db;if(!d)return null;return new Promise(r=>{try{const q=d.transaction("l",m==="get"||m==="getAllKeys"?"readonly":"readwrite").objectStore("l")[m](...a);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}})};
 const kind=n=>/mi[-_ ]?log|xiaomi|シャオミ/i.test(n)?"milog":/v[-_ ]?log/i.test(n)?"vlog":/s-?_?log/i.test(n)?"slog3":"none";function guess(n){if(n)S.log=kind(n)}
 $("fLut").onchange=async e=>{for(const f of e.target.files){try{const x=parseCube(await f.text()),n=f.name.replace(/\.cube$/i,"");luts[n]=x;S.lut=n;guess(n);const ok=await store("put",x,n);say(ok?"LUTを追加しました。次からも使えます":"LUTを追加しました（次に開いたときは選び直してください）")}catch(x){say(x.message,7000)}}e.target.value="";change()};
-$("lutDel").onclick=()=>{const n=S.lut;if(!n)return;delete luts[n];store("delete",n);S.lut="";change();say("LUTを外しました")};
-(async()=>{for(const n of await store("getAllKeys")||[]){const x=await store("get",n);if(x)luts[n]=x}sync();draw()})();
+$("lutDel").onclick=()=>{const n=S.lut;if(!n||n===FREE)return;delete luts[n];store("delete",n);S.lut="";change();say("LUTを外しました")};
+const addFree=async()=>{try{const r=await fetch("film.cube?v=13");if(r.ok)luts[FREE]=parseCube(await r.text())}catch{}}; // 最初から入っている色
+(async()=>{await addFree();for(const n of await store("getAllKeys")||[]){const x=await store("get",n);if(x)luts[n]=x}sync();draw()})();
 
 // 写真
 async function open(f){

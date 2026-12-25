@@ -10,6 +10,7 @@ const DEF={exp:0,temp:0,tint:0,mix:1,border:.025,zoom:1,pos:.5,tsize:1};
 const PER=["exp","temp","tint","pos"],SEG={layout:[["auto","おまかせ"],["full","いっぱい"],["card","ぼかし背景"]],asp:[[.5625,"9:16"],[.8,"4:5"],[1,"1:1"],[4/3,"4:3"],[16/9,"16:9"]],frame:[["white","白い枠"],["black","黒い枠"]],mcol:[["maker","メーカーの色"],["match","枠に合わせる"],["pick","自分で選ぶ"]]};
 const TX=[["model","機種名"],["lens","レンズ名"],["focal","焦点距離"],["f","F値"],["ss","シャッター"],["iso","ISO"],["memo","ひとこと"]];
 const CODE={"24030PN60G":"Xiaomi 14 Ultra","24031PN0DC":"Xiaomi 14 Ultra"}; // 型番しか残らない機種の呼び名
+const FREE="film";
 const luts={},list=[];let cur,playing=false,timer=0;
 
 const demo={demo:true,still:demoPhoto(),w:1500,h:1000,in:0,out:0,t:{...EMPTY,make:"Xiaomi",model:"Xiaomi 14 Ultra",memo:"4K 30fps"},exp:0,temp:0,tint:0,pos:.5};cur=demo;
@@ -128,7 +129,7 @@ function sync(){
   for(const id in SEG)SEG[id].forEach(([v],i)=>$(id+"_"+i).setAttribute("aria-pressed",id==="asp"?Math.abs(v-S.asp)<.001:v===S[id]));
   for(const[k]of TX)if(document.activeElement!==$("t_"+k))$("t_"+k).value=cur.t[k]||"";
   for(const k of["log","size","fps","cus"])$(k).value=S[k];$("text").value=S.text?"1":"0";
-  $("w_zoom").hidden=S.layout==="full";$("w_pos").hidden=S.layout==="card";$("cusWrap").hidden=S.mcol!=="pick";const has=!!luts[S.lut];$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").hidden=!has;$("same").hidden=list.length<2;$("shotW").hidden=!has||!!cur.demo;$("shot").value=cur.isLog?"1":"0";
+  $("w_zoom").hidden=S.layout==="full";$("w_pos").hidden=S.layout==="card";$("cusWrap").hidden=S.mcol!=="pick";const has=!!luts[S.lut];$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").hidden=!has||S.lut===FREE;$("same").hidden=list.length<2;$("shotW").hidden=!has||!!cur.demo;$("shot").value=cur.isLog?"1":"0";
   $("edit").hidden=!!cur.demo;$("strip").hidden=!list.length;$("save").disabled=!list.length;
   if(!cur.demo){for(const[i,k,o]of[["in","in","oin"],["outp","out","oout"]]){$(i).max=cur.dur;$(i).value=cur[k];$(o).textContent=clock(cur[k])}$("zin").disabled=cur.in<=0;$("zout").disabled=cur.out>=cur.dur-1e-3;$("snd").value=cur.snd?"1":"0";$("snd").disabled=!cur.at;const i=list.indexOf(cur);$("mvL").disabled=!i;$("mvR").disabled=i===list.length-1;
     $("info").textContent=`${i+1}本目 ${(cur.out-cur.in).toFixed(1)}秒　全部で ${clock(total())}`+(cur.t.model?"":"　機種名が残っていないので「文字・保存」で入力してください。")+(cur.hdr?"　HDRの動画なので、書き出すと明るさが変わって見えることがあります。":"")}
@@ -166,7 +167,8 @@ const kind=n=>/mi[-_ ]?log|xiaomi|シャオミ/i.test(n)?"milog":/v[-_ ]?log/i.t
 $("lutRow").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.add)return $("fLut").click();S.lut=["",...Object.keys(luts)][+b.dataset.i]||"";S.log=S.lut?kind(S.lut):S.log;change()};
 $("fLut").onchange=async e=>{for(const f of e.target.files)try{const n=f.name.replace(/\.cube$/i,"");luts[n]=parseCube(await f.text());S.lut=n;S.log=kind(n);await store("put",luts[n],n);say("LUTを追加しました")}catch(x){say(x.message,7000)}e.target.value="";change()};
 $("lutDel").onclick=()=>{const n=S.lut;delete luts[n];store("delete",n);S.lut="";change();say("LUTを外しました（写真のほうからも消えます）")};
-(async()=>{const k=await store("getAllKeys");for(const n of Array.isArray(k)?k:[]){const x=await store("get",n);if(x&&x.d)luts[n]=x}sync();draw()})();
+const addFree=async()=>{try{const r=await fetch("film.cube?v=13");if(r.ok)luts[FREE]=parseCube(await r.text())}catch{}}; // 最初から入っている色
+(async()=>{await addFree();const k=await store("getAllKeys");for(const n of Array.isArray(k)?k:[]){const x=await store("get",n);if(x&&x.d)luts[n]=x}sync();draw()})();
 
 // ---- 書き出し ----
 const BTX=$("btx").textContent;$("errX").onclick=()=>$("err").hidden=true;
