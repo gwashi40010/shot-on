@@ -41,7 +41,7 @@ function sync(){
   const has=!!(S.lut&&luts[S.lut]);$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").disabled=!has;$("reread").hidden=!!cur.demo;
   marks();
   $("strip").hidden=!list.length;$("strip").innerHTML=list.map((p,i)=>`<button type="button" data-i="${i}" aria-label="${i+1}枚目" aria-current="${p===cur}"><img src="${p.thumb}" alt="">${p.saved?"<i>✓</i>":""}</button>`).join("");
-  $("save").textContent=cur.demo?"見本を保存":list.length>1?"保存して次へ":"保存する";
+  $("save").textContent=cur.demo?"保存する":list.length>1?"保存して次へ":"保存する";
 }
 const change=()=>{keep();sync();draw()};
 for(const id in RANGES)for(const[k]of RANGES[id]){$("r_"+k).oninput=e=>{box(k)[k]=+e.target.value;change()};$("z_"+k).onclick=()=>{box(k)[k]=DEF[k];change()}}
