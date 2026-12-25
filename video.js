@@ -54,14 +54,19 @@ function paint(){
   compose(v.getContext("2d"),F,gr.run(tmp,Tb));$("tag").hidden=!cur.demo}
 const total=()=>list.reduce((a,c)=>a+c.out-c.in,0),before=c=>list.slice(0,list.indexOf(c)).reduce((a,x)=>a+x.out-x.in,0);
 function bar(){const t=total();$("line").firstElementChild.style.width=t&&!cur.demo?Math.max(0,Math.min(100,(before(cur)+cur.v.currentTime-cur.in)/t*100))+"%":"0"}
+// スマホは同時に開ける動画の数が少ないので、プレビューは今の1本（再生中は次の1本も）だけ開く
+const shut=c=>{if(c.v.hasAttribute("src")){c.v.pause();c.v.onseeked=null;c.v.removeAttribute("src");c.v.load()}};
+async function wake(c,t){
+  if(!c.v.hasAttribute("src")){c.v.src=c.url;await new Promise(r=>{c.v.onloadeddata=c.v.onerror=r;setTimeout(r,8000)});c.v.currentTime=t??c.in}}
+const only=(...k)=>{for(const c of list)if(!k.includes(c))shut(c)};
 function pause(){playing=false;$("play").className="";for(const c of list)c.v.pause()}
 async function play(c,from){
   playing=true;$("play").className="on";for(const x of list)if(x!==c)x.v.pause();
-  if(cur!==c){cur=c;sync()}c.v.muted=!c.snd;if(from!=null||c.v.currentTime<c.in||c.v.currentTime>=c.out-.05)c.v.currentTime=from??c.in;dirty=true;
+  if(cur!==c){cur=c;sync()}const nx=list[list.indexOf(c)+1];only(c,nx);await wake(c,from);if(!playing||cur!==c)return;if(nx)wake(nx);c.v.muted=!c.snd;if(from!=null||c.v.currentTime<c.in||c.v.currentTime>=c.out-.05)c.v.currentTime=from??c.in;dirty=true;
   try{await c.v.play()}catch(e){if(e.name!=="AbortError"){pause();say("この動画は再生できませんでした")}}}
 function tick(){
   if(!playing)return;paint();bar();
-  if(cur.v.currentTime>=cur.out-.02||cur.v.ended){const n=list[list.indexOf(cur)+1];if(n)play(n,n.in);else{pause();const a=list[0];cur=a;a.v.currentTime=a.in;sync();draw()}}
+  if(cur.v.currentTime>=cur.out-.02||cur.v.ended){const n=list[list.indexOf(cur)+1];if(n)play(n,n.in);else{pause();const a=list[0];cur=a;only(a);seek(a.in);sync();draw()}}
   requestAnimationFrame(tick)}
 $("play").onclick=()=>{if(cur.demo)return $("fMov").click();if(playing)pause();else{play(cur);requestAnimationFrame(tick)}};
 
@@ -91,15 +96,14 @@ async function open(f){
   try{vt=await input.getPrimaryVideoTrack()}catch{throw new Error(`「${f.name}」は動画として開けませんでした。`)}
   if(!vt||!await vt.canDecode())throw new Error(`「${f.name}」は、このブラウザでは開けない形式です。カメラの4:2:2 10bitの動画は、Resolveで枠を付けてください。`);
   const at=await input.getPrimaryAudioTrack(),st=await vt.computePacketStats(120),w=await vt.getDisplayWidth(),h=await vt.getDisplayHeight(),first=await vt.getFirstTimestamp(),dur=await vt.computeDuration()-first,fps=Math.round(st.averagePacketRate);
-  const v=document.createElement("video");v.playsInline=true;v.muted=true;v.preload="auto";v.src=URL.createObjectURL(f);
-  await new Promise(r=>{v.onloadeddata=r;v.onerror=r;setTimeout(r,8000)});
+  const v=document.createElement("video");v.playsInline=true;v.muted=true;v.preload="auto";const url=URL.createObjectURL(f);
   const k=Math.min(1,960/Math.max(w,h)),still=(await new CanvasSink(vt,{width:Math.round(w*k),height:Math.round(h*k),fit:"fill"}).getCanvas(first+Math.min(.3,dur/2)))?.canvas;
-  const hdr=await vt.hasHighDynamicRange().catch(()=>false),t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
+  const codec=await vt.getCodecParameterString()||"",hdr=await vt.hasHighDynamicRange().catch(()=>false),t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
   const q=document.createElement("canvas"),z=132/Math.min(w,h);q.width=w*z;q.height=h*z;if(still)q.getContext("2d").drawImage(still,0,0,q.width,q.height);
-  return{file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr,isLog:!hdr&&/^(hvc1|hev1)\.2\.|^avc1\.6E|^av01\..*\.10/i.test(await vt.getCodecParameterString()||"")}}
+  return{url,file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr,codec,isLog:!hdr&&/^(hvc1|hev1)\.2\.|^avc1\.6E|^av01\..*\.10/i.test(codec)}}
 $("fMov").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(!fs.length)return;pause();$("save").disabled=true;let bad="",add=null;
   for(let i=0;i<fs.length;i++){say(`読み込み中… ${i+1} / ${fs.length}`,0);try{const c=await open(fs[i]);list.push(c);add||=c}catch(x){bad=x.message}}
-  $("save").disabled=false;say(bad,9000);if(add){cur=add;sync();draw()}};
+  $("save").disabled=false;say(bad,9000);if(add){cur=add;only(cur);seek(cur.in);sync();draw()}};
 
 // ---- 操作パネル ----
 for(const id in RANGES)$(id).innerHTML=RANGES[id].map(([k,n,a,b,s])=>`<label class="f" id="w_${k}" for="r_${k}">${n}<span class="r"><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"><output id="o_${k}"></output><button type="button" class="rs" id="z_${k}" aria-label="${n}を元に戻す">↺</button></span></label>`).join("");
@@ -123,14 +127,14 @@ for(const id in SEG)SEG[id].forEach(([v],i)=>$(id+"_"+i).onclick=()=>{S[id]=v;ch
 for(const[k]of TX)$("t_"+k).oninput=e=>{cur.t[k]=e.target.value.trim();if(k==="model"&&!cur.demo){const n=load(NAMES,{});n[cur.t.code||""]=cur.t.model;put(NAMES,n);cur.t.make=cur.t.model}draw()};
 $("same").onclick=()=>{for(const c of list)if(c!==cur)c.t={...cur.t,code:c.t.code,memo:c.t.memo};say("全部の動画に入れました")};
 $("text").onchange=e=>{S.text=e.target.value==="1";change()};$("cus").oninput=e=>{S.cus=e.target.value;change()};for(const k of["log","size","fps"])$(k).onchange=e=>{S[k]=e.target.value;change()};
-const seek=t=>{pause();cur.v.currentTime=t;cur.v.onseeked=()=>{draw();bar()}};
+const seek=async t=>{pause();const c=cur;only(c);c.want=t;await wake(c,t);if(cur!==c||c.want!==t)return;c.v.onseeked=()=>{draw();bar()};c.v.currentTime=t;draw()};
 $("in").oninput=e=>{cur.in=Math.min(+e.target.value,cur.out-.3);seek(cur.in);sync()};$("outp").oninput=e=>{cur.out=Math.max(+e.target.value,cur.in+.3);seek(Math.max(cur.in,cur.out-.05));sync()};
 $("zin").onclick=()=>{cur.in=0;seek(0);sync()};$("zout").onclick=()=>{cur.out=cur.dur;seek(cur.dur-.05);sync()};
 $("shot").onchange=e=>{cur.isLog=e.target.value==="1";change()};
 $("snd").onchange=e=>{cur.snd=e.target.value==="1";cur.v.muted=!cur.snd};
 const move=d=>()=>{const i=list.indexOf(cur);list.splice(i,1);list.splice(i+d,0,cur);sync()};$("mvL").onclick=move(-1);$("mvR").onclick=move(1);
-$("del").onclick=()=>{pause();const i=list.indexOf(cur);list.splice(i,1);URL.revokeObjectURL(cur.v.src);cur.v.removeAttribute("src");cur=list[Math.min(i,list.length-1)]||demo;sync();draw()};
-$("strip").onclick=e=>{const b=e.target.closest("button");if(!b)return;pause();cur=list[+b.dataset.i];if(cur.v.currentTime<cur.in||cur.v.currentTime>cur.out)seek(cur.in);sync();draw()};
+$("del").onclick=()=>{pause();const i=list.indexOf(cur);list.splice(i,1);shut(cur);URL.revokeObjectURL(cur.url);cur=list[Math.min(i,list.length-1)]||demo;if(!cur.demo)seek(cur.in);sync();draw()};
+$("strip").onclick=e=>{const b=e.target.closest("button");if(!b)return;pause();cur=list[+b.dataset.i];seek(cur.in);sync();draw()};
 [0,1,2,3].forEach(i=>$("b"+i).onclick=()=>{[0,1,2,3].forEach(j=>{$("p"+j).hidden=j!==i;$("b"+j).setAttribute("aria-selected",j===i)});later()});
 const PRE=[["縦",{layout:"full",asp:.5625,frame:"white"}],["縦 黒",{layout:"full",asp:.5625,frame:"black"}],["縦 ぼかし",{layout:"card",asp:.5625,frame:"white"}],["4:5",{layout:"full",asp:.8,frame:"white"}],["4:3",{layout:"full",asp:4/3,frame:"white"}],["横",{layout:"full",asp:16/9,frame:"white"}],["横 黒",{layout:"full",asp:16/9,frame:"black"}]];
 $("pre").innerHTML=PRE.map(([n],i)=>`<button type="button" class="card" id="pre_${i}"><span><canvas></canvas></span><b>${n}</b></button>`).join("");PRE.forEach(([,o],i)=>$("pre_"+i).onclick=()=>{Object.assign(S,o);change()});
@@ -152,38 +156,43 @@ $("lutDel").onclick=()=>{const n=S.lut;delete luts[n];store("delete",n);S.lut=""
 (async()=>{const k=await store("getAllKeys");for(const n of Array.isArray(k)?k:[]){const x=await store("get",n);if(x&&x.d)luts[n]=x}sync();draw()})();
 
 // ---- 書き出し ----
+const BTX=$("btx").textContent;$("errX").onclick=()=>$("err").hidden=true;
 let stop=false;$("stop").onclick=()=>stop=true;
 async function audioMix(clips,len){ // 全部の音を1本にまとめる。つなぎ目はごく短くなめらかに
   if(!clips.some(c=>c.at&&c.snd))return null;const ctx=new OfflineAudioContext(2,Math.ceil(len*48000),48000);let at=0;
   for(const c of clips){const d=c.n/c.rate;if(c.at&&c.snd){const g=ctx.createGain();g.connect(ctx.destination);const f=Math.min(.03,d/4);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(1,at+f);g.gain.setValueAtTime(1,at+d-f);g.gain.linearRampToValueAtTime(0,at+d);
       const a=c.first+c.in;for await(const{buffer,timestamp}of new AudioBufferSink(c.at).buffers(a,a+d)){if(stop)throw new Error("stop");const s=ctx.createBufferSource(),off=timestamp-a;s.buffer=buffer;s.connect(g);if(off>=0){if(off<d)s.start(at+off,0,d-off)}else if(-off<buffer.duration)s.start(at,-off,d)}}at+=d}
   return ctx.startRendering()}
-async function make(){
-  const fps=+S.fps,clips=list.map(c=>({...c,rate:fps,n:Math.max(1,Math.round((c.out-c.in)*fps))})),N=clips.reduce((a,c)=>a+c.n,0),short=+S.size,F0=setup(clips[0],S,short),W=F0.P.W,H=F0.P.H,bitrate=Math.round(W*H*fps*.2);
-  let codec=null;for(const c of["avc","hevc","vp9"])if(await canEncodeVideo(c,{width:W,height:H,bitrate})){codec=c;break}
+let stage="";
+async function make(o){ // o: 大きさ・部品の選び方。失敗したら別の組み合わせで呼び直す
+  const fps=+S.fps,clips=list.map(c=>({...c,rate:fps,n:Math.max(1,Math.round((c.out-c.in)*fps))})),N=clips.reduce((a,c)=>a+c.n,0),short=o.short,hardwareAcceleration=o.hw,F0=setup(clips[0],S,short),W=F0.P.W,H=F0.P.H,bitrate=Math.round(W*H*fps*.2);
+  let codec=null;for(const c of["avc","hevc","vp9"])if(await canEncodeVideo(c,{width:W,height:H,bitrate,hardwareAcceleration})){codec=c;break}
   if(!codec)throw new Error("このスマホのブラウザでは、この大きさで書き出せませんでした。「文字・保存」で「軽め（720）」にしてみてください。");
   const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d",{alpha:false}),G=new Grade,out=new Output({format:new Mp4OutputFormat({fastStart:"in-memory"}),target:new BufferTarget});
-  const vs=new CanvasSource(cv,{codec,bitrate,keyFrameInterval:1});out.addVideoTrack(vs,{frameRate:fps});
-  const mix=await audioMix(clips,N/fps);let as=null,ac=null;
+  const vs=new CanvasSource(cv,{codec,bitrate,keyFrameInterval:1,hardwareAcceleration});out.addVideoTrack(vs,{frameRate:fps});
+  stage="音";const mix=o.sound<2?await audioMix(clips,N/fps):null;let as=null,ac=null;
   const okA=()=>canEncodeAudio("aac",{numberOfChannels:2,sampleRate:48000,bitrate:192000});
-  if(mix){if(!await okA())try{(await import("./aac-encoder.min.mjs")).registerAacEncoder()}catch(x){console.warn(x)} // AACを作れないブラウザ用の部品
+  if(mix){if(o.sound||!await okA())try{(await import("./aac-encoder.min.mjs")).registerAacEncoder()}catch(x){console.warn(x)} // AACを作れないブラウザ用の部品
     ac=await okA()?"aac":await canEncodeAudio("opus",{numberOfChannels:2,sampleRate:48000,bitrate:160000})?"opus":null;if(ac){as=new AudioBufferSource({codec:ac,bitrate:ac==="aac"?192000:160000});out.addAudioTrack(as)}}
-  await out.start();let done=0,sent=0;
-  const audio=async to=>{while(as&&sent<mix.length&&sent<to*48000){const n=Math.min(48000,mix.length-sent),b=new AudioBuffer({numberOfChannels:2,length:n,sampleRate:48000});for(const ch of[0,1])b.copyToChannel(mix.getChannelData(ch).subarray(sent,sent+n),ch);await as.add(b);sent+=n}};
+  stage="準備";await out.start();let done=0,sent=0;
+  const audio=async to=>{stage="音";while(as&&sent<mix.length&&sent<to*48000){const n=Math.min(48000,mix.length-sent),b=new AudioBuffer({numberOfChannels:2,length:n,sampleRate:48000});for(const ch of[0,1])b.copyToChannel(mix.getChannelData(ch).subarray(sent,sent+n),ch);await as.add(b);sent+=n}stage="映像"};
   try{for(const c of clips){const f=setup(c,S,short),T=table(c),s=f.src,crop={left:Math.round(s.x*c.w),top:Math.round(s.y*c.h),width:Math.round(s.w*c.w),height:Math.round(s.h*c.h)};
-      const sink=new CanvasSink(c.vt,{width:f.r.w,height:f.r.h,fit:"fill",crop,poolSize:3}),ts=Array.from({length:c.n},(_,i)=>Math.min(c.first+c.in+i/fps+1e-4,c.first+c.dur-1e-3));let last=null,i=0;
-      for await(const w of sink.canvasesAtTimestamps(ts)){if(stop)throw new Error("stop");const im=w?.canvas||last;if(im){compose(g,f,G.run(im,T));last=im}await vs.add(done/fps,1/fps);done++;i++;
+      const sink=new CanvasSink(c.vt,{width:f.r.w,height:f.r.h,fit:"fill",crop,poolSize:3}),ts=Array.from({length:c.n},(_,i)=>Math.min(c.first+c.in+i/fps+1e-4,c.first+c.dur-1e-3));let last=null,i=0;stage="映像の読み込み";
+      for await(const w of sink.canvasesAtTimestamps(ts)){if(stop)throw new Error("stop");const im=w?.canvas||last;if(im){compose(g,f,G.run(im,T));last=im}stage="映像の書き出し";await vs.add(done/fps,1/fps);stage="映像の読み込み";done++;i++;
         if(done%5===0){await audio(done/fps+1);const p=Math.floor(done/N*100);$("pct").textContent=p+"%";$("bar").style.width=p+"%";await new Promise(r=>setTimeout(r))}}}
-    await audio(1e9);await out.finalize()}catch(x){await out.cancel().catch(()=>{});throw x}
-  return{blob:new Blob([out.target.buffer],{type:"video/mp4"}),W,H,ac,codec}}
+    await audio(1e9);stage="仕上げ";await out.finalize()}catch(x){await out.cancel().catch(()=>{});throw x}
+  return{blob:new Blob([out.target.buffer],{type:"video/mp4"}),W,H,ac,codec,short}}
 $("save").onclick=async()=>{
   if(!list.length)return;pause();stop=false;$("busy").hidden=false;$("pct").textContent="0%";$("bar").style.width="0";let lock=null;try{lock=await navigator.wakeLock?.request("screen")}catch{}
-  const t0=performance.now();
-  try{await document.fonts.load('700 40px Inter');const r=await make(),d=new Date,z=n=>String(n).padStart(2,"0"),name=`shoton_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.mp4`,f=new File([r.blob],name,{type:"video/mp4"}),u=URL.createObjectURL(r.blob);
+  for(const c of list)shut(c);const t0=performance.now(),errs=[];
+  try{await document.fonts.load('700 40px Inter');const big=+S.size,plans=[{short:big,hw:"no-preference"},{short:big,hw:"prefer-software"},...(big>720?[{short:720,hw:"no-preference"}]:[]),{short:720,hw:"prefer-software"}];let r=null,sound=0;
+    for(let i=0;i<plans.length&&!r;i++){try{$("btx").textContent=i||sound?"うまくいかなかったので、別の方法でやり直しています。このままお待ちください。":BTX;r=await make({...plans[i],sound})}
+      catch(x){if(x.message==="stop")throw x;console.warn(stage,x);errs.push(`${plans[i].short}/${stage}: ${x.name||""} ${x.message}`.slice(0,140));if(stage==="音"&&sound<2){sound++;i--}else if(i===plans.length-1)throw x}}
+    const d=new Date,z=n=>String(n).padStart(2,"0"),name=`shoton_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.mp4`,f=new File([r.blob],name,{type:"video/mp4"}),u=URL.createObjectURL(r.blob);
     $("outV").src=u;$("outDl").href=u;$("outDl").download=name;$("outSh").hidden=!navigator.canShare?.({files:[f]});$("outSh").onclick=()=>navigator.share({files:[f]}).catch(x=>{if(x.name!=="AbortError")say("共有できませんでした。保存してから送ってください。")});
-    $("out").querySelector("p").textContent=`できました（${r.W}×${r.H}・${(r.blob.size/1e6).toFixed(0)}MB・${Math.round((performance.now()-t0)/1000)}秒で書き出し）。「スマホに保存」を押してください。`+(r.ac==="opus"?"音の形式がAACではないため、アプリによっては音が出ないことがあります。":"");$("out").hidden=false}
-  catch(x){say(x.message==="stop"?"書き出しをやめました":"書き出せませんでした。"+(/[ぁ-ん]/.test(x.message)?x.message:"動画を短くするか「軽め（720）」で試してください。（"+x.message+"）"),12000);if(x.message!=="stop")console.error(x)}
-  finally{$("busy").hidden=true;lock?.release().catch(()=>{})}};
+    $("out").querySelector("p").textContent=`できました（${r.W}×${r.H}・${(r.blob.size/1e6).toFixed(0)}MB・${Math.round((performance.now()-t0)/1000)}秒で書き出し）。「スマホに保存」を押してください。`+(r.short<+S.size?"フルHDでは書き出せなかったので、軽め（720）にしました。":"")+(sound===2?"この動画の音は読み込めなかったので、音なしです。":"")+(r.ac==="opus"?"音の形式がAACではないため、アプリによっては音が出ないことがあります。":"");$("out").hidden=false}
+  catch(x){if(x.message==="stop")say("書き出しをやめました");else{console.error(x);$("errT").textContent=errs.concat(list.map((c,i)=>`${i+1}: ${c.w}x${c.h} ${c.fps}fps ${c.codec}${c.hdr?" HDR":""} ${c.dur.toFixed(1)}s`),navigator.userAgent).join("\n");$("err").hidden=false}}
+  finally{$("busy").hidden=true;lock?.release().catch(()=>{});if(!cur.demo)seek(cur.in)}};
 $("outX").onclick=()=>{$("out").hidden=true;$("outV").pause();const u=$("outV").src;$("outV").removeAttribute("src");setTimeout(()=>URL.revokeObjectURL(u),60000)};
 navigator.serviceWorker?.register("sw.js").catch(()=>{});
 document.fonts.load('700 40px Inter').then(()=>document.fonts.load('500 40px "Noto Sans JP"',"枠")).then(draw,draw);
