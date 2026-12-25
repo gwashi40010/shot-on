@@ -54,7 +54,8 @@ input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-rad
 #tabs button{border:0;border-radius:0;min-height:52px;color:var(--sub)}#tabs [aria-selected=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 3px var(--go)}
 #msg{position:fixed;left:16px;right:16px;top:70px;z-index:4;max-width:560px;margin:auto;background:var(--ink);color:var(--bg);padding:11px 14px;border-radius:10px;font-size:15px}
 #out{position:fixed;inset:0;z-index:9;background:#000e;color:#fff;display:grid;grid-template-rows:auto 1fr auto;gap:12px;padding:16px}
-#out p{color:#fff;font-size:16px}#out img{max-width:100%;max-height:100%;margin:auto;object-fit:contain}#out button{background:#fff;color:#111}
+#out p{color:#fff;font-size:16px}#out img{max-width:100%;max-height:100%;margin:auto;object-fit:contain}#outB{display:grid;grid-template-columns:1fr 1fr;gap:10px}#outB>*{background:#fff;color:#111;text-decoration:none}#outDl{grid-column:1/-1;background:#2b50e0!important;color:#fff!important;border-color:#2b50e0;font-weight:700}#outX:last-child{grid-column:auto}
+#wv{position:fixed;left:12px;right:12px;top:68px;z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;box-shadow:0 6px 24px #0006}#wv p{color:var(--ink);font-size:16px;margin:0}#wvGo{text-decoration:none}
 </style>
 <div id="app">
 <div id="top"><h1>Shot on 写真枠</h1>
@@ -79,7 +80,8 @@ input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-rad
 <div id="tabs" role="tablist"><button role="tab" id="b0" aria-selected="true">枠</button><button role="tab" id="b1" aria-selected="false">色</button><button role="tab" id="b2" aria-selected="false">文字・保存</button></div>
 </div>
 <div id="msg" role="status" hidden></div>
-<div id="out" hidden><p>画像を長押しして、保存してください。</p><img id="outImg" alt="仕上がり"><button id="outX">閉じる</button></div>
+<div id="out" hidden><p id="outTx">できました。「スマホに保存」を押してください。保存できないときは、画像を長押しするか「共有」を使ってください。</p><img id="outImg" alt="仕上がり"><div id="outB"><a id="outDl" class="pick" download>スマホに保存</a><button id="outSh">共有・インスタ</button><button id="outX">閉じる</button></div></div>
+<div id="wv" hidden><p>今はアプリの中の簡易ブラウザで開いているため、保存できないことがあります。</p><a id="wvGo" class="pick main">Chromeで開く</a></div>
 <script src="core.js"></script>
 <script src="app.js"></script>
 </body></html>

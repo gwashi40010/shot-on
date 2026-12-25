@@ -114,17 +114,24 @@ if(app){navigator.serviceWorker?.register("sw.js").then(async()=>{ // 他のア�
   if(!location.search.includes("shared"))return;history.replaceState(null,"","./");const c=await caches.open("shoton-share"),fs=[];
   for(const q of await c.keys()){const x=await c.match(q),n=decodeURIComponent(x.headers.get("x-name")||"photo.jpg");fs.push(new File([await x.blob()],n,{type:x.headers.get("content-type")}));await c.delete(q)}
   if(fs.length)take({target:{files:fs,value:""}})}).catch(()=>{})}
-let dl=null,last=null;window.claude?.use?.("downloads").then(d=>dl=d).catch(()=>{});
-$("outX").onclick=()=>{$("out").hidden=true;URL.revokeObjectURL($("outImg").src)};
+let dl=null;window.claude?.use?.("downloads").then(d=>dl=d).catch(()=>{});
+function result(b,name){ // 仕上がりを見せて、保存の方法を選んでもらう
+  const f=new File([b],name,{type:"image/jpeg"}),u=URL.createObjectURL(b),can=!!navigator.canShare?.({files:[f]});
+  $("outImg").src=u;$("outDl").href=u;$("outDl").download=name;$("outDl").hidden=!app;$("outSh").hidden=!can;
+  if(!app)$("outTx").textContent="画像を長押しして、保存してください。";
+  $("outSh").onclick=()=>navigator.share({files:[f]}).catch(x=>{if(x.name!=="AbortError")say("共有できませんでした。画像を長押しして保存してください。",7000)});
+  $("out").hidden=false;say("")}
+$("outX").onclick=()=>{$("out").hidden=true;const u=$("outImg").src;setTimeout(()=>URL.revokeObjectURL(u),60000);if(app&&!cur.demo){const n=list.find(p=>!p.saved);if(n)show(n)}};
+if(app&&/Android/.test(navigator.userAgent)&&/; wv\)|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent)){$("wv").hidden=false;$("wvGo").href="intent://"+location.host+location.pathname+"#Intent;scheme=https;package=com.android.chrome;end"}
 $("save").onclick=async()=>{
   if(busy)return;busy=true;$("save").disabled=true;say("書き出し中…",0);await new Promise(r=>setTimeout(r,30));
   try{await document.fonts.load('700 40px Inter');const cv=document.createElement("canvas"),P=plan(cur.w,cur.h,S,cur.t,+S.size,cv.getContext("2d")),sr=P.photo.src||{w:1,h:1},k=Math.min(1,P.photo.w*P.u/sr.w/cur.w),T=colored()?buildTable(luts[S.lut],opt(),65):null;
     const img=graded(cur.bmp,Math.round(cur.w*k),Math.round(cur.h*k),T);render(cv,img,P,S,cur.t);
     const b=await new Promise(r=>cv.toBlob(r,"image/jpeg",.95));if(!b)throw new Error("画像が大きすぎて書き出せませんでした。保存サイズを小さくしてください。");
     const name=(cur.name.replace(/\.[^.]+$/,"").replace(/[^\w.-]+/g,"_")||"photo")+"_shoton.jpg";
-    let ok=false;if(app){const f=new File([b],name,{type:"image/jpeg"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);ok=true;last=f}else if(dl){try{await dl.save({filename:name,data:b});ok=true}catch(x){if(/declin|cancel|denied|reject/i.test((x?.code||"")+(x?.message||""))){say("保存をやめました");return}}}
-    if(ok){say("保存しました（"+cv.width+"×"+cv.height+"）",last?9000:4000);if(last&&navigator.canShare?.({files:[last]})){const z=document.createElement("button"),f=last;z.textContent="インスタなどに送る";z.style.cssText="margin-left:12px;color:var(--ink)";z.onclick=()=>navigator.share({files:[f]}).catch(()=>{});$("msg").append(z)}}else{$("outImg").src=URL.createObjectURL(b);$("out").hidden=false;say("")}
-    if(!cur.demo){cur.saved=true;const n=list.slice(list.indexOf(cur)+1).find(p=>!p.saved)||list.find(p=>!p.saved);sync();if(ok&&n){busy=false;await show(n)}}
+    let ok=false;if(dl){try{await dl.save({filename:name,data:b});ok=true}catch(x){if(/declin|cancel|denied|reject/i.test((x?.code||"")+(x?.message||""))){say("保存をやめました");return}}}
+    if(ok)say("保存しました（"+cv.width+"×"+cv.height+"）");else result(b,name);
+    if(!cur.demo){cur.saved=true;const n=list.slice(list.indexOf(cur)+1).find(p=>!p.saved)||list.find(p=>!p.saved);sync();$("outX").textContent=n&&!ok?"次の写真へ":"閉じる";if(ok&&n){busy=false;await show(n)}}
   }catch(x){say(x.message||"書き出せませんでした",7000)}finally{busy=false;$("save").disabled=false}};
 sync();draw();document.fonts.load('700 40px Inter').then(()=>document.fonts.load('500 40px "Noto Sans JP"',"枠")).then(draw,draw);
 }
