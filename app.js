@@ -12,13 +12,7 @@ const TX=[["model","機種名"],["lens","レンズ名"],["focal","焦点距離"]
 const luts={},list=[];let cur=null,before=false,timer=0,busy=false;
 
 // 見本の写真（海と夕日の絵）
-function demo(){const c=document.createElement("canvas");c.width=1500;c.height=1000;const g=c.getContext("2d");let a=g.createLinearGradient(0,0,0,600);a.addColorStop(0,"#33557f");a.addColorStop(.6,"#d99a7c");a.addColorStop(1,"#ffd9a0");g.fillStyle=a;g.fillRect(0,0,1500,600);
-  g.fillStyle="#fff3cf";g.beginPath();g.arc(1010,490,52,0,7);g.fill();
-  [["#8a7f97",500,60,.004],["#5b5f7c",545,45,.007]].forEach(([f,y,h,w],i)=>{g.fillStyle=f;g.beginPath();g.moveTo(0,600);for(let x=0;x<=1500;x+=10)g.lineTo(x,y-h*Math.sin(x*w+i*2)-12*Math.sin(x*.023));g.lineTo(1500,600);g.fill()});
-  a=g.createLinearGradient(0,600,0,1000);a.addColorStop(0,"#dba586");a.addColorStop(1,"#22405c");g.fillStyle=a;g.fillRect(0,600,1500,400);
-  for(let i=0;i<150;i++){const y=604+i*2.5,w=30+i*.9,x=1010+Math.sin(i*12.9)*(18+i*.7);g.fillStyle=`rgba(255,232,185,${.75-i*.0045})`;g.fillRect(x-w/2,y,w*Math.abs(Math.sin(i*3.7)),2)}
-  g.fillStyle="#141d29";g.beginPath();g.moveTo(0,1000);g.lineTo(0,760);g.quadraticCurveTo(170,720,300,800);g.quadraticCurveTo(470,820,620,1000);g.fill();
-  return{name:"sample",demo:true,bmp:c,w:1500,h:1000,read:{...EMPTY},t:{...EMPTY,model:"Panasonic DC-GH5",make:"Panasonic",lens:"LUMIX G 20/F1.7",focal:"20mm",f:"f/1.7",ss:"1/250s",iso:"ISO 400"},exp:0,temp:0,tint:0}}
+function demo(){const c=demoPhoto();return{name:"sample",demo:true,bmp:c,w:1500,h:1000,read:{...EMPTY},t:{...EMPTY,model:"Panasonic DC-GH5",make:"Panasonic",lens:"LUMIX G 20/F1.7",focal:"20mm",f:"f/1.7",ss:"1/250s",iso:"ISO 400"},exp:0,temp:0,tint:0}}
 cur=demo();
 
 let say=(m,ms=4000)=>{$("msg").textContent=m;$("msg").hidden=!m;clearTimeout(timer);if(m&&ms)timer=setTimeout(()=>$("msg").hidden=true,ms)};
