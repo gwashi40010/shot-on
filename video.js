@@ -105,7 +105,7 @@ async function open(f){
   const input=new Input({source:new BlobSource(f),formats:ALL_FORMATS});let vt;
   try{vt=await input.getPrimaryVideoTrack()}catch{throw new Error(`「${f.name}」は動画として開けませんでした。`)}
   if(!vt||!await vt.canDecode())throw new Error(`「${f.name}」は、このブラウザでは開けない形式です。カメラの4:2:2 10bitの動画は、Resolveで枠を付けてください。`);
-  const at=await input.getPrimaryAudioTrack(),st=await vt.computePacketStats(120),w=await vt.getDisplayWidth(),h=await vt.getDisplayHeight(),first=await vt.getFirstTimestamp(),dur=await vt.computeDuration()-first,fps=Math.round(st.averagePacketRate);
+  const at=await input.getPrimaryAudioTrack(),st=await vt.computePacketStats(120),w=await vt.getDisplayWidth(),h=await vt.getDisplayHeight(),first=await vt.getFirstTimestamp(),dur=await vt.computeDuration()-first,fr=st.averagePacketRate,fps=[24,25,30,48,50,60,120,240].filter(x=>Math.abs(x-fr)<x*.05).sort((a,b)=>Math.abs(a-fr)-Math.abs(b-fr))[0]||Math.round(fr);
   const v=document.createElement("video");v.playsInline=true;v.muted=true;v.preload="auto";const url=URL.createObjectURL(f);
   const k=Math.min(1,960/Math.max(w,h)),still=(await new CanvasSink(vt,{width:Math.round(w*k),height:Math.round(h*k),fit:"fill"}).getCanvas(first+Math.min(.3,dur/2)))?.canvas;
   const cs=await vt.getColorSpace(),p2020=cs.primaries==="bt2020"&&!["pq","hlg"].includes(cs.transfer),codec=await vt.getCodecParameterString()||"",hdr=await vt.hasHighDynamicRange().catch(()=>false),t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
