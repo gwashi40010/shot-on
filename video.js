@@ -1,5 +1,5 @@
 // 動画を並べて、LUTと「Shot on」の枠を付けて1本に書き出す
-import{Input,Output,BlobSource,BufferTarget,Mp4OutputFormat,CanvasSink,CanvasSource,AudioBufferSink,AudioBufferSource,ALL_FORMATS,canEncodeVideo,canEncodeAudio}from"./mediabunny.min.mjs";
+import{EncodedPacketSink,Input,Output,BlobSource,BufferTarget,Mp4OutputFormat,CanvasSink,CanvasSource,AudioBufferSink,AudioBufferSource,ALL_FORMATS,canEncodeVideo,canEncodeAudio}from"./mediabunny.min.mjs";
 const $=i=>document.getElementById(i),esc=x=>String(x).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const S={layout:"auto",asp:.5625,frame:"white",mcol:"maker",cus:"#2b50e0",border:.025,zoom:1,tsize:1,text:true,mix:1,log:"none",lut:"",size:"1080",fps:"30"};
 const KEY="shoton-video-v1",NAMES="shoton-names";
@@ -101,19 +101,22 @@ async function readInfo(f){ // 動画に残っている機種名などを探す
     o+=n}
   if(!t.model){t.model=load(NAMES,{})[""]||"";t.make=t.model;t.code=""}
   return t}
+// コマの時刻を調べる。ふつうの間隔と、元の動画の中で映像が止まっている所
+async function scan(vt,first){const t=[];try{for await(const p of new EncodedPacketSink(vt).packets(undefined,undefined,{metadataOnly:true})){t.push(p.timestamp-first);if(t.length>40000)break}}catch{}
+  if(t.length<10)return{med:0,stops:[]};t.sort((a,b)=>a-b);const d=t.slice(1).map((x,i)=>x-t[i]),med=[...d].sort((a,b)=>a-b)[d.length>>1],stops=[];d.forEach((x,i)=>{if(x>Math.max(.12,med*4))stops.push([t[i],x])});return{med,stops}}
 async function open(f){
   const input=new Input({source:new BlobSource(f),formats:ALL_FORMATS});let vt;
   try{vt=await input.getPrimaryVideoTrack()}catch{throw new Error(`「${f.name}」は動画として開けませんでした。`)}
   if(!vt||!await vt.canDecode())throw new Error(`「${f.name}」は、このブラウザでは開けない形式です。カメラの4:2:2 10bitの動画は、Resolveで枠を付けてください。`);
-  const at=await input.getPrimaryAudioTrack(),st=await vt.computePacketStats(120),w=await vt.getDisplayWidth(),h=await vt.getDisplayHeight(),first=await vt.getFirstTimestamp(),dur=await vt.computeDuration()-first,fr=st.averagePacketRate,fps=[24,25,30,48,50,60,120,240].filter(x=>Math.abs(x-fr)<x*.05).sort((a,b)=>Math.abs(a-fr)-Math.abs(b-fr))[0]||Math.round(fr);
+  const at=await input.getPrimaryAudioTrack(),st=await vt.computePacketStats(120),w=await vt.getDisplayWidth(),h=await vt.getDisplayHeight(),first=await vt.getFirstTimestamp(),dur=await vt.computeDuration()-first,{med,stops}=await scan(vt,first),fr=med?1/med:st.averagePacketRate,fps=[24,25,30,48,50,60,120,240].filter(x=>Math.abs(x-fr)<x*.05).sort((a,b)=>Math.abs(a-fr)-Math.abs(b-fr))[0]||Math.round(fr);
   const v=document.createElement("video");v.playsInline=true;v.muted=true;v.preload="auto";const url=URL.createObjectURL(f);
   const k=Math.min(1,960/Math.max(w,h)),still=(await new CanvasSink(vt,{width:Math.round(w*k),height:Math.round(h*k),fit:"fill"}).getCanvas(first+Math.min(.3,dur/2)))?.canvas;
   const cs=await vt.getColorSpace(),p2020=cs.primaries==="bt2020"&&!["pq","hlg"].includes(cs.transfer),codec=await vt.getCodecParameterString()||"",hdr=await vt.hasHighDynamicRange().catch(()=>false),t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
   const q=document.createElement("canvas"),z=132/Math.min(w,h);q.width=w*z;q.height=h*z;if(still)q.getContext("2d").drawImage(still,0,0,q.width,q.height);
-  return{url,file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr,codec,p2020,logKind:t.log||"",isLog:t.log!=null?!!t.log:!hdr&&/^(hvc1|hev1)\.2\.|^avc1\.6E|^av01\..*\.10/i.test(codec)}}
-$("fMov").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(!fs.length)return;pause();$("save").disabled=true;let bad="",add=null;
-  for(let i=0;i<fs.length;i++){say(`読み込み中… ${i+1} / ${fs.length}`,0);try{const c=await open(fs[i]);list.push(c);add||=c}catch(x){bad=x.message}}
-  $("save").disabled=false;say(bad,9000);if(add){cur=add;only(cur);seek(cur.in);sync();draw()}};
+  return{stops,sfr:fr,url,file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr,codec,p2020,logKind:t.log||"",isLog:t.log!=null?!!t.log:!hdr&&/^(hvc1|hev1)\.2\.|^avc1\.6E|^av01\..*\.10/i.test(codec)}}
+$("fMov").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(!fs.length)return;pause();$("save").disabled=true;let bad="",add=null;const halt=[];
+  for(let i=0;i<fs.length;i++){say(`読み込み中… ${i+1} / ${fs.length}`,0);try{const c=await open(fs[i]);list.push(c);add||=c;if(c.stops.length)halt.push(`${list.length}本目の${c.stops.slice(0,3).map(x=>x[0].toFixed(1)+"秒").join("・")}あたり`)}catch(x){bad=x.message}}
+  $("save").disabled=false;say(bad||(halt.length?`元の動画の中で、映像が一瞬止まっている所があります（${halt.join("、")}）。気になるときは「はじめ」「おわり」で外してください。`:""),12000);if(add){cur=add;only(cur);seek(cur.in);sync();draw()}};
 
 // ---- 操作パネル ----
 for(const id in RANGES)$(id).innerHTML=RANGES[id].map(([k,n,a,b,s])=>`<label class="f" id="w_${k}" for="r_${k}">${n}<span class="r"><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"><output id="o_${k}"></output><button type="button" class="rs" id="z_${k}" aria-label="${n}を元に戻す">↺</button></span></label>`).join("");
@@ -187,7 +190,7 @@ async function make(o){ // o: 大きさ・部品の選び方。失敗したら�
   stage="準備";await out.start();let done=0,sent=0;
   const audio=async to=>{stage="音";while(as&&sent<mix.length&&sent<to*48000){const n=Math.min(48000,mix.length-sent),b=new AudioBuffer({numberOfChannels:2,length:n,sampleRate:48000});for(const ch of[0,1])b.copyToChannel(mix.getChannelData(ch).subarray(sent,sent+n),ch);await as.add(b);sent+=n}stage="映像"};
   try{for(const c of clips){const f=setup(c,S,short),T=table(c,S.lut,S.log,65),s=f.src,crop={left:Math.round(s.x*c.w),top:Math.round(s.y*c.h),width:Math.round(s.w*c.w),height:Math.round(s.h*c.h)};
-      const sink=new CanvasSink(c.vt,{width:f.r.w,height:f.r.h,fit:"fill",crop,poolSize:3}),ts=Array.from({length:c.n},(_,i)=>Math.min(c.first+c.in+i/fps+1e-4,c.first+c.dur-1e-3));let last=null,i=0;stage="映像の読み込み";
+      const sink=new CanvasSink(c.vt,{width:f.r.w,height:f.r.h,fit:"fill",crop,poolSize:3}),ts=Array.from({length:c.n},(_,i)=>Math.min(c.first+c.in+i/fps+Math.min(.5/c.sfr,.5/fps),c.first+c.dur-1e-3));let last=null,i=0;stage="映像の読み込み";
       for await(const w of sink.canvasesAtTimestamps(ts)){if(stop)throw new Error("stop");const im=w?.canvas||last;if(im){compose(g,f,G.run(im,T));last=im}stage="映像の書き出し";await vs.add(done/fps,1/fps);stage="映像の読み込み";done++;i++;
         if(done%5===0){await audio(done/fps+1);const p=Math.floor(done/N*100);$("pct").textContent=p+"%";$("bar").style.width=p+"%";await new Promise(r=>setTimeout(r))}}}
     await audio(1e9);stage="仕上げ";await out.finalize()}catch(x){await out.cancel().catch(()=>{});throw x}
