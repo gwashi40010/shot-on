@@ -44,7 +44,8 @@ label.f{display:grid;grid-template-columns:6.6em 1fr;align-items:center;gap:10px
 output{font-size:14px;color:var(--sub)}
 input[type=text],select{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;background:var(--field);padding:0 12px;font-size:16px}
 input[type=range]{width:100%;height:44px;accent-color:var(--go);margin:0}
-.r{display:grid;grid-template-columns:1fr 3.2em;gap:8px;align-items:center;text-align:right}
+.r{display:grid;grid-template-columns:1fr 3em 40px;gap:6px;align-items:center;text-align:right}
+.rs{min-height:40px;width:40px;padding:0;font-size:20px;border-radius:50%;background:var(--field)}.rs[disabled]{visibility:hidden}
 input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;background:var(--field);padding:5px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin:6px 0}
 .seg button{padding:0 4px;font-size:14px}
@@ -77,8 +78,8 @@ input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-rad
 <div id="strip" hidden></div>
 <div>
 <section class="pane" id="p0"><p id="info">「動画を追加」から、スマホで撮った動画を選んでください。何本でもまとめて選べます。</p>
-<div id="edit" hidden><label class="f" for="in">はじめ<span class="r"><input type="range" id="in" min="0" step="0.05"><output id="oin"></output></span></label>
-<label class="f" for="outp">おわり<span class="r"><input type="range" id="outp" min="0" step="0.05"><output id="oout"></output></span></label>
+<div id="edit" hidden><label class="f" for="in">はじめ<span class="r"><input type="range" id="in" min="0" step="0.05"><output id="oin"></output><button type="button" class="rs" id="zin" aria-label="はじめを元に戻す">↺</button></span></label>
+<label class="f" for="outp">おわり<span class="r"><input type="range" id="outp" min="0" step="0.05"><output id="oout"></output><button type="button" class="rs" id="zout" aria-label="おわりを元に戻す">↺</button></span></label>
 <div class="four"><button id="mvL">← 前へ</button><button id="mvR">後ろへ →</button><button id="del">外す</button></div>
 <label class="f" for="snd">この動画の音<select id="snd"><option value="1">入れる</option><option value="0">消す</option></select></label></div></section>
 <section class="pane" id="p1" hidden><div class="row" id="pre"></div>
@@ -99,6 +100,6 @@ input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-rad
 <div id="msg" role="status" hidden></div>
 <div id="busy" hidden><b id="pct">0%</b><div><i id="bar"></i></div><p id="btx">書き出し中です。終わるまで、この画面を開いたままにしてください。</p><button id="stop">やめる</button></div>
 <div id="out" hidden><p>できました。「スマホに保存」を押してください。</p><video id="outV" controls playsinline></video><div id="outB"><a id="outDl" class="pick" download>スマホに保存</a><button id="outSh">共有・インスタ</button><button id="outX">閉じる</button></div></div>
-<script src="core.js?v=4"></script>
-<script type="module" src="video.js?v=4"></script>
+<script src="core.js?v=5"></script>
+<script type="module" src="video.js?v=5"></script>
 </body></html>

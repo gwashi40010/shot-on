@@ -6,6 +6,7 @@ const KEY="shoton-video-v1",NAMES="shoton-names";
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 {const o=load(KEY,{});for(const k in S)if(typeof o[k]===typeof S[k])S[k]=o[k]}
 const RANGES={colR:[["exp","明るさ",-2,2,.05],["temp","色温度",-1,1,.02],["tint","色かぶり",-1,1,.02],["mix","LUTの強さ",0,1,.01]],frmR:[["border","枠の太さ",.005,.08,.001],["zoom","動画の大きさ",.6,1.1,.01],["pos","切れる位置",0,1,.01]],txtR:[["tsize","文字の大きさ",.6,1.8,.02]]};
+const DEF={exp:0,temp:0,tint:0,mix:1,border:.025,zoom:1,pos:.5,tsize:1};
 const PER=["exp","temp","tint","pos"],SEG={layout:[["auto","おまかせ"],["full","いっぱい"],["card","ぼかし背景"]],asp:[[.5625,"9:16"],[.8,"4:5"],[1,"1:1"],[4/3,"4:3"],[16/9,"16:9"]],frame:[["white","白い枠"],["black","黒い枠"]],mcol:[["maker","メーカーの色"],["match","枠に合わせる"],["pick","自分で選ぶ"]]};
 const TX=[["model","機種名"],["lens","レンズ名"],["focal","焦点距離"],["f","F値"],["ss","シャッター"],["iso","ISO"],["memo","ひとこと"]];
 const CODE={"24030PN60G":"Xiaomi 14 Ultra","24031PN0DC":"Xiaomi 14 Ultra"}; // 型番しか残らない機種の呼び名
@@ -101,29 +102,30 @@ $("fMov").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(!
   $("save").disabled=false;say(bad,9000);if(add){cur=add;sync();draw()}};
 
 // ---- 操作パネル ----
-for(const id in RANGES)$(id).innerHTML=RANGES[id].map(([k,n,a,b,s])=>`<label class="f" id="w_${k}" for="r_${k}">${n}<span class="r"><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"><output id="o_${k}"></output></span></label>`).join("");
+for(const id in RANGES)$(id).innerHTML=RANGES[id].map(([k,n,a,b,s])=>`<label class="f" id="w_${k}" for="r_${k}">${n}<span class="r"><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"><output id="o_${k}"></output><button type="button" class="rs" id="z_${k}" aria-label="${n}を元に戻す">↺</button></span></label>`).join("");
 for(const id in SEG)$(id).innerHTML=SEG[id].map(([v,n],i)=>`<button type="button" id="${id}_${i}">${n}</button>`).join("");
 $("texts").innerHTML=TX.map(([k,n])=>`<label class="f" for="t_${k}">${n}<input type="text" id="t_${k}" autocomplete="off"></label>`).join("")+`<label class="f" for="text">文字を付ける<select id="text"><option value="1">付ける</option><option value="0">付けない</option></select></label>`;
 const box=k=>PER.includes(k)?cur:S,clock=s=>`${Math.floor(s/60)}:${(s%60).toFixed(1).padStart(4,"0")}`;
 function sync(){
-  for(const id in RANGES)for(const[k]of RANGES[id]){const v=box(k)[k];$("r_"+k).value=v;$("o_"+k).textContent=k==="border"?(v*100).toFixed(1):PER.includes(k)&&k!=="pos"?(v>0?"+":"")+(+v).toFixed(2):Math.round(v*100)}
+  for(const id in RANGES)for(const[k]of RANGES[id]){const v=box(k)[k];$("r_"+k).value=v;$("z_"+k).disabled=Math.abs(v-DEF[k])<1e-6;$("o_"+k).textContent=k==="border"?(v*100).toFixed(1):PER.includes(k)&&k!=="pos"?(v>0?"+":"")+(+v).toFixed(2):Math.round(v*100)}
   for(const id in SEG)SEG[id].forEach(([v],i)=>$(id+"_"+i).setAttribute("aria-pressed",id==="asp"?Math.abs(v-S.asp)<.001:v===S[id]));
   for(const[k]of TX)if(document.activeElement!==$("t_"+k))$("t_"+k).value=cur.t[k]||"";
   for(const k of["log","size","fps","cus"])$(k).value=S[k];$("text").value=S.text?"1":"0";
   $("w_zoom").hidden=S.layout==="full";$("w_pos").hidden=S.layout==="card";$("cusWrap").hidden=S.mcol!=="pick";const has=!!luts[S.lut];$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").hidden=!has;$("same").hidden=list.length<2;
   $("edit").hidden=!!cur.demo;$("strip").hidden=!list.length;$("save").disabled=!list.length;
-  if(!cur.demo){for(const[i,k,o]of[["in","in","oin"],["outp","out","oout"]]){$(i).max=cur.dur;$(i).value=cur[k];$(o).textContent=clock(cur[k])}$("snd").value=cur.snd?"1":"0";$("snd").disabled=!cur.at;const i=list.indexOf(cur);$("mvL").disabled=!i;$("mvR").disabled=i===list.length-1;
+  if(!cur.demo){for(const[i,k,o]of[["in","in","oin"],["outp","out","oout"]]){$(i).max=cur.dur;$(i).value=cur[k];$(o).textContent=clock(cur[k])}$("zin").disabled=cur.in<=0;$("zout").disabled=cur.out>=cur.dur-1e-3;$("snd").value=cur.snd?"1":"0";$("snd").disabled=!cur.at;const i=list.indexOf(cur);$("mvL").disabled=!i;$("mvR").disabled=i===list.length-1;
     $("info").textContent=`${i+1}本目 ${(cur.out-cur.in).toFixed(1)}秒　全部で ${clock(total())}`+(cur.t.model?"":"　機種名が残っていないので「文字・保存」で入力してください。")+(cur.hdr?"　HDRの動画なので、書き出すと明るさが変わって見えることがあります。":"")}
   else $("info").textContent="「動画を追加」から、スマホで撮った動画を選んでください。何本でもまとめて選べます。";
   $("strip").innerHTML=list.map((c,i)=>`<button type="button" data-i="${i}" aria-label="${i+1}本目" aria-current="${c===cur}"><img src="${c.thumb}" alt=""><em>${i+1}</em></button>`).join("");marks();bar()}
 const change=()=>{put(KEY,S);sync();draw()};
-for(const id in RANGES)for(const[k]of RANGES[id])$("r_"+k).oninput=e=>{box(k)[k]=+e.target.value;change()};
+for(const id in RANGES)for(const[k]of RANGES[id]){$("r_"+k).oninput=e=>{box(k)[k]=+e.target.value;change()};$("z_"+k).onclick=()=>{box(k)[k]=DEF[k];change()}}
 for(const id in SEG)SEG[id].forEach(([v],i)=>$(id+"_"+i).onclick=()=>{S[id]=v;change()});
 for(const[k]of TX)$("t_"+k).oninput=e=>{cur.t[k]=e.target.value.trim();if(k==="model"&&!cur.demo){const n=load(NAMES,{});n[cur.t.code||""]=cur.t.model;put(NAMES,n);cur.t.make=cur.t.model}draw()};
 $("same").onclick=()=>{for(const c of list)if(c!==cur)c.t={...cur.t,code:c.t.code,memo:c.t.memo};say("全部の動画に入れました")};
 $("text").onchange=e=>{S.text=e.target.value==="1";change()};$("cus").oninput=e=>{S.cus=e.target.value;change()};for(const k of["log","size","fps"])$(k).onchange=e=>{S[k]=e.target.value;change()};
 const seek=t=>{pause();cur.v.currentTime=t;cur.v.onseeked=()=>{draw();bar()}};
 $("in").oninput=e=>{cur.in=Math.min(+e.target.value,cur.out-.3);seek(cur.in);sync()};$("outp").oninput=e=>{cur.out=Math.max(+e.target.value,cur.in+.3);seek(Math.max(cur.in,cur.out-.05));sync()};
+$("zin").onclick=()=>{cur.in=0;seek(0);sync()};$("zout").onclick=()=>{cur.out=cur.dur;seek(cur.dur-.05);sync()};
 $("snd").onchange=e=>{cur.snd=e.target.value==="1";cur.v.muted=!cur.snd};
 const move=d=>()=>{const i=list.indexOf(cur);list.splice(i,1);list.splice(i+d,0,cur);sync()};$("mvL").onclick=move(-1);$("mvR").onclick=move(1);
 $("del").onclick=()=>{pause();const i=list.indexOf(cur);list.splice(i,1);URL.revokeObjectURL(cur.v.src);cur.v.removeAttribute("src");cur=list[Math.min(i,list.length-1)]||demo;sync();draw()};

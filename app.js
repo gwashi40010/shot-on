@@ -28,12 +28,12 @@ function paint(){
 }
 
 // 操作パネル
-for(const id in RANGES)$(id).innerHTML=RANGES[id].map(([k,n,a,b,s])=>`<label class="f" id="w_${k}" for="r_${k}">${n}<span class="r"><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"><output id="o_${k}"></output></span></label>`).join("");
+for(const id in RANGES)$(id).innerHTML=RANGES[id].map(([k,n,a,b,s])=>`<label class="f" id="w_${k}" for="r_${k}">${n}<span class="r"><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"><output id="o_${k}"></output><button type="button" class="rs" id="z_${k}" aria-label="${n}を元に戻す">↺</button></span></label>`).join("");
 for(const id in SEG)$(id).innerHTML=SEG[id].map(([v,n],i)=>`<button type="button" id="${id}_${i}">${n}</button>`).join("");
 $("texts").innerHTML=TX.map(([k,n])=>`<label class="f" for="t_${k}">${n}<input type="text" id="t_${k}" autocomplete="off"></label>`).join("")+`<label class="f" for="text">文字を付ける<select id="text"><option value="1">付ける</option><option value="0">付けない</option></select></label>`;
 const box=k=>PER.includes(k)?cur:S;
 function sync(){
-  for(const id in RANGES)for(const[k]of RANGES[id]){const v=box(k)[k];$("r_"+k).value=v;$("o_"+k).textContent=k==="border"?(v*100).toFixed(1):PER.includes(k)?(v>0?"+":"")+(+v).toFixed(2):Math.round(v*100)}
+  for(const id in RANGES)for(const[k]of RANGES[id]){const v=box(k)[k];$("r_"+k).value=v;$("z_"+k).disabled=Math.abs(v-DEF[k])<1e-6;$("o_"+k).textContent=k==="border"?(v*100).toFixed(1):PER.includes(k)?(v>0?"+":"")+(+v).toFixed(2):Math.round(v*100)}
   for(const id in SEG)SEG[id].forEach(([v],i)=>$(id+"_"+i).setAttribute("aria-pressed",id==="asp"?Math.abs(v-S.asp)<.001:v===S[id]));
   for(const[k]of TX)if(document.activeElement!==$("t_"+k))$("t_"+k).value=cur.t[k];
   $("text").value=S.text?"1":"0";$("cus").value=S.cus;$("log").value=S.log;$("size").value=S.size;
@@ -44,7 +44,7 @@ function sync(){
   $("save").textContent=cur.demo?"見本を保存":list.length>1?"保存して次へ":"保存する";
 }
 const change=()=>{keep();sync();draw()};
-for(const id in RANGES)for(const[k]of RANGES[id]){$("r_"+k).oninput=e=>{box(k)[k]=+e.target.value;change()};$("o_"+k).parentNode.parentNode.ondblclick=()=>{box(k)[k]=DEF[k];change()}}
+for(const id in RANGES)for(const[k]of RANGES[id]){$("r_"+k).oninput=e=>{box(k)[k]=+e.target.value;change()};$("z_"+k).onclick=()=>{box(k)[k]=DEF[k];change()}}
 for(const id in SEG)SEG[id].forEach(([v],i)=>$(id+"_"+i).onclick=()=>{S[id]=v;change()});
 for(const[k]of TX)$("t_"+k).oninput=e=>{cur.t[k]=e.target.value.trim();draw()};
 $("text").onchange=e=>{S.text=e.target.value==="1";change()};$("cus").oninput=e=>{S.cus=e.target.value;change()};
