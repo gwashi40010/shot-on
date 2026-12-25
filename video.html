@@ -87,7 +87,8 @@ input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-rad
 <p>「おまかせ」は、大きく切れてしまう動画だけ「ぼかし背景」にします。「いっぱい」で切れるときは「切れる位置」で見せるところを選べます。</p></section>
 <section class="pane" id="p2" hidden><div class="row" id="lutRow"></div><input id="fLut" type="file" multiple hidden>
 <div id="colR"></div>
-<label class="f" for="log">LUTの種類<select id="log"><option value="none">普通の動画用</option><option value="vlog">V-Log用</option><option value="slog3">S-Log3用</option></select></label>
+<label class="f" id="shotW" for="shot">この動画は<select id="shot"><option value="0">普通に撮った</option><option value="1">Logで撮った</option></select></label>
+<label class="f" for="log">LUTの種類<select id="log"><option value="none">普通の動画用</option><option value="vlog">V-Log用</option><option value="slog3">S-Log3用</option><option value="milog">シャオミLog用</option></select></label>
 <button id="lutDel">このLUTを外す</button></section>
 <section class="pane" id="p3" hidden><div class="seg" id="mcol"></div>
 <label class="f" id="cusWrap" for="cus">選んだ色<input type="color" id="cus" value="#2b50e0"></label>
@@ -100,6 +101,6 @@ input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-rad
 <div id="msg" role="status" hidden></div>
 <div id="busy" hidden><b id="pct">0%</b><div><i id="bar"></i></div><p id="btx">書き出し中です。終わるまで、この画面を開いたままにしてください。</p><button id="stop">やめる</button></div>
 <div id="out" hidden><p>できました。「スマホに保存」を押してください。</p><video id="outV" controls playsinline></video><div id="outB"><a id="outDl" class="pick" download>スマホに保存</a><button id="outSh">共有・インスタ</button><button id="outX">閉じる</button></div></div>
-<script src="core.js?v=5"></script>
-<script type="module" src="video.js?v=5"></script>
+<script src="core.js?v=6"></script>
+<script type="module" src="video.js?v=6"></script>
 </body></html>

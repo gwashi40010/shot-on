@@ -32,7 +32,7 @@ class Grade{
     if(this.key!==T){this.key=T;const a=new Uint8Array(T.n**3*4);for(let i=0,j=0;i<a.length;i+=4){a[i]=T.d[j++]+.5;a[i+1]=T.d[j++]+.5;a[i+2]=T.d[j++]+.5;a[i+3]=255}g.activeTexture(g.TEXTURE1);g.texImage3D(g.TEXTURE_3D,0,g.RGBA8,T.n,T.n,T.n,0,g.RGBA,g.UNSIGNED_BYTE,a);g.uniform1f(this.n,T.n);g.activeTexture(g.TEXTURE0)}
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,src);g.drawArrays(g.TRIANGLES,0,3);return c}
 }
-const table=(c,lut=S.lut,log=S.log)=>luts[lut]&&S.mix>0||c.exp||c.temp||c.tint?buildTable(luts[lut],{exp:c.exp,temp:c.temp,tint:c.tint,mix:S.mix,log}):null;
+const table=(c,lut=S.lut,log=S.log)=>luts[lut]&&S.mix>0||c.exp||c.temp||c.tint?buildTable(luts[lut],{exp:c.exp,temp:c.temp,tint:c.tint,mix:S.mix,log:c.isLog?"none":log}):null;
 
 // ---- 1コマの組み立て ----
 function setup(c,s,short){ // 枠と文字は先に1枚描いておき、毎コマ重ねる
@@ -94,9 +94,9 @@ async function open(f){
   const v=document.createElement("video");v.playsInline=true;v.muted=true;v.preload="auto";v.src=URL.createObjectURL(f);
   await new Promise(r=>{v.onloadeddata=r;v.onerror=r;setTimeout(r,8000)});
   const k=Math.min(1,960/Math.max(w,h)),still=(await new CanvasSink(vt,{width:Math.round(w*k),height:Math.round(h*k),fit:"fill"}).getCanvas(first+Math.min(.3,dur/2)))?.canvas;
-  const t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
+  const hdr=await vt.hasHighDynamicRange().catch(()=>false),t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
   const q=document.createElement("canvas"),z=132/Math.min(w,h);q.width=w*z;q.height=h*z;if(still)q.getContext("2d").drawImage(still,0,0,q.width,q.height);
-  return{file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr:await vt.hasHighDynamicRange().catch(()=>false)}}
+  return{file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr,isLog:!hdr&&/^(hvc1|hev1)\.2\.|^avc1\.6E|^av01\..*\.10/i.test(await vt.getCodecParameterString()||"")}}
 $("fMov").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(!fs.length)return;pause();$("save").disabled=true;let bad="",add=null;
   for(let i=0;i<fs.length;i++){say(`読み込み中… ${i+1} / ${fs.length}`,0);try{const c=await open(fs[i]);list.push(c);add||=c}catch(x){bad=x.message}}
   $("save").disabled=false;say(bad,9000);if(add){cur=add;sync();draw()}};
@@ -111,7 +111,7 @@ function sync(){
   for(const id in SEG)SEG[id].forEach(([v],i)=>$(id+"_"+i).setAttribute("aria-pressed",id==="asp"?Math.abs(v-S.asp)<.001:v===S[id]));
   for(const[k]of TX)if(document.activeElement!==$("t_"+k))$("t_"+k).value=cur.t[k]||"";
   for(const k of["log","size","fps","cus"])$(k).value=S[k];$("text").value=S.text?"1":"0";
-  $("w_zoom").hidden=S.layout==="full";$("w_pos").hidden=S.layout==="card";$("cusWrap").hidden=S.mcol!=="pick";const has=!!luts[S.lut];$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").hidden=!has;$("same").hidden=list.length<2;
+  $("w_zoom").hidden=S.layout==="full";$("w_pos").hidden=S.layout==="card";$("cusWrap").hidden=S.mcol!=="pick";const has=!!luts[S.lut];$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").hidden=!has;$("same").hidden=list.length<2;$("shotW").hidden=!has||!!cur.demo;$("shot").value=cur.isLog?"1":"0";
   $("edit").hidden=!!cur.demo;$("strip").hidden=!list.length;$("save").disabled=!list.length;
   if(!cur.demo){for(const[i,k,o]of[["in","in","oin"],["outp","out","oout"]]){$(i).max=cur.dur;$(i).value=cur[k];$(o).textContent=clock(cur[k])}$("zin").disabled=cur.in<=0;$("zout").disabled=cur.out>=cur.dur-1e-3;$("snd").value=cur.snd?"1":"0";$("snd").disabled=!cur.at;const i=list.indexOf(cur);$("mvL").disabled=!i;$("mvR").disabled=i===list.length-1;
     $("info").textContent=`${i+1}本目 ${(cur.out-cur.in).toFixed(1)}秒　全部で ${clock(total())}`+(cur.t.model?"":"　機種名が残っていないので「文字・保存」で入力してください。")+(cur.hdr?"　HDRの動画なので、書き出すと明るさが変わって見えることがあります。":"")}
@@ -126,6 +126,7 @@ $("text").onchange=e=>{S.text=e.target.value==="1";change()};$("cus").oninput=e=
 const seek=t=>{pause();cur.v.currentTime=t;cur.v.onseeked=()=>{draw();bar()}};
 $("in").oninput=e=>{cur.in=Math.min(+e.target.value,cur.out-.3);seek(cur.in);sync()};$("outp").oninput=e=>{cur.out=Math.max(+e.target.value,cur.in+.3);seek(Math.max(cur.in,cur.out-.05));sync()};
 $("zin").onclick=()=>{cur.in=0;seek(0);sync()};$("zout").onclick=()=>{cur.out=cur.dur;seek(cur.dur-.05);sync()};
+$("shot").onchange=e=>{cur.isLog=e.target.value==="1";change()};
 $("snd").onchange=e=>{cur.snd=e.target.value==="1";cur.v.muted=!cur.snd};
 const move=d=>()=>{const i=list.indexOf(cur);list.splice(i,1);list.splice(i+d,0,cur);sync()};$("mvL").onclick=move(-1);$("mvR").onclick=move(1);
 $("del").onclick=()=>{pause();const i=list.indexOf(cur);list.splice(i,1);URL.revokeObjectURL(cur.v.src);cur.v.removeAttribute("src");cur=list[Math.min(i,list.length-1)]||demo;sync();draw()};
@@ -144,7 +145,7 @@ let lt=0;function later(){clearTimeout(lt);lt=setTimeout(()=>{ // 見本の並�
 // ---- LUT（写真のほうと同じ保存場所） ----
 const db=new Promise(r=>{try{const q=indexedDB.open("shoton-luts",1);q.onupgradeneeded=()=>q.result.createObjectStore("l");q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
 const store=async(m,...a)=>{const d=await db;if(!d)return null;return new Promise(r=>{try{const q=d.transaction("l",m.startsWith("get")?"readonly":"readwrite").objectStore("l")[m](...a);q.onsuccess=()=>r(q.result??true);q.onerror=()=>r(null)}catch{r(null)}})};
-const kind=n=>/v-?_?log/i.test(n)?"vlog":/s-?_?log/i.test(n)?"slog3":"none";
+const kind=n=>/mi[-_ ]?log|xiaomi|シャオミ/i.test(n)?"milog":/v[-_ ]?log/i.test(n)?"vlog":/s-?_?log/i.test(n)?"slog3":"none";
 $("lutRow").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.add)return $("fLut").click();S.lut=["",...Object.keys(luts)][+b.dataset.i]||"";S.log=S.lut?kind(S.lut):S.log;change()};
 $("fLut").onchange=async e=>{for(const f of e.target.files)try{const n=f.name.replace(/\.cube$/i,"");luts[n]=parseCube(await f.text());S.lut=n;S.log=kind(n);await store("put",luts[n],n);say("LUTを追加しました")}catch(x){say(x.message,7000)}e.target.value="";change()};
 $("lutDel").onclick=()=>{const n=S.lut;delete luts[n];store("delete",n);S.lut="";change();say("LUTを外しました（写真のほうからも消えます）")};
