@@ -20,17 +20,27 @@ class Grade{
   constructor(){this.cv=document.createElement("canvas");this.g=this.cv.getContext("webgl2",{alpha:false,preserveDrawingBuffer:true});this.key=null;const g=this.g;if(!g)return;
     const sh=(t,s)=>{const x=g.createShader(t);g.shaderSource(x,s);g.compileShader(x);return x},p=g.createProgram();
     g.attachShader(p,sh(g.VERTEX_SHADER,"#version 300 es\nout vec2 v;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;v=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0,1);}"));
-    g.attachShader(p,sh(g.FRAGMENT_SHADER,"#version 300 es\nprecision highp float;precision highp sampler3D;in vec2 v;out vec4 o;uniform sampler2D i;uniform sampler3D l;uniform float n;void main(){vec3 c=texture(i,v).rgb;o=vec4(texture(l,c*(n-1.)/n+.5/n).rgb,1);}"));
+    g.attachShader(p,sh(g.FRAGMENT_SHADER,`#version 300 es
+precision highp float;precision highp sampler3D;in vec2 v;out vec4 o;uniform sampler2D i;uniform sampler3D l;uniform float n;uniform vec2 px;
+float h(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+void main(){
+  // 空などのなだらかな所は、8bitの段差がLUTで縞になる。近い色の周りの点とならして、段差の間の値を作る
+  vec3 c=texture(i,v).rgb,a=c;float w=1.,t=h(gl_FragCoord.xy)*6.2832,e=0.;
+  float R=.075/max(px.x,px.y),j=h(gl_FragCoord.yx+5.);
+  for(int k=0;k<28;k++){float f=float(k),d=2.+R*(f+j)*(f+j)/784.,g=t+f*2.39996;vec3 q=textureLod(i,v+vec2(cos(g),sin(g))*d*px,0.).rgb-c;vec3 m=abs(q);float z=max(m.r,max(m.g,m.b));e=max(e,k<9?z:0.);float y=1.-smoothstep(1.6/255.,3.2/255.,z);a+=(c+q)*y;w+=y;}
+  c=mix(a/w,c,smoothstep(3./255.,7./255.,e));
+  vec3 x=texture(l,c*(n-1.)/n+.5/n).rgb;
+  o=vec4(x+(h(gl_FragCoord.yx+17.)-.5)*1.4/255.,1);}`));
     g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS)){this.g=null;return}g.useProgram(p);
-    g.uniform1i(g.getUniformLocation(p,"i"),0);g.uniform1i(g.getUniformLocation(p,"l"),1);this.n=g.getUniformLocation(p,"n");
+    g.uniform1i(g.getUniformLocation(p,"i"),0);g.uniform1i(g.getUniformLocation(p,"l"),1);this.n=g.getUniformLocation(p,"n");this.px=g.getUniformLocation(p,"px");
     const tex=(u,t)=>{g.activeTexture(g.TEXTURE0+u);g.bindTexture(t,g.createTexture());for(const k of[g.TEXTURE_MIN_FILTER,g.TEXTURE_MAG_FILTER])g.texParameteri(t,k,g.LINEAR);for(const k of[g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T,g.TEXTURE_WRAP_R])g.texParameteri(t,k,g.CLAMP_TO_EDGE)};
     tex(1,g.TEXTURE_3D);tex(0,g.TEXTURE_2D);g.pixelStorei(g.UNPACK_ALIGNMENT,1)}
   run(src,T){ // src: canvas, T: 色の表
     if(!T)return src;
     if(!this.g){const x=src.getContext("2d"),d=x.getImageData(0,0,src.width,src.height);applyTable(d.data,T);x.putImageData(d,0,0);return src}
     const g=this.g,c=this.cv;if(c.width!==src.width||c.height!==src.height){c.width=src.width;c.height=src.height;g.viewport(0,0,c.width,c.height)}
-    if(this.key!==T){this.key=T;const a=new Uint8Array(T.n**3*4);for(let i=0,j=0;i<a.length;i+=4){a[i]=T.d[j++]+.5;a[i+1]=T.d[j++]+.5;a[i+2]=T.d[j++]+.5;a[i+3]=255}g.activeTexture(g.TEXTURE1);g.texImage3D(g.TEXTURE_3D,0,g.RGBA8,T.n,T.n,T.n,0,g.RGBA,g.UNSIGNED_BYTE,a);g.uniform1f(this.n,T.n);g.activeTexture(g.TEXTURE0)}
-    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,src);g.drawArrays(g.TRIANGLES,0,3);return c}
+    if(this.key!==T){this.key=T;const a=new Float32Array(T.n**3*4);for(let i=0,j=0;i<a.length;i+=4){a[i]=T.d[j++]/255;a[i+1]=T.d[j++]/255;a[i+2]=T.d[j++]/255;a[i+3]=1}g.activeTexture(g.TEXTURE1);g.texImage3D(g.TEXTURE_3D,0,g.RGBA16F,T.n,T.n,T.n,0,g.RGBA,g.FLOAT,a);g.uniform1f(this.n,T.n);g.activeTexture(g.TEXTURE0)}
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,src);g.uniform2f(this.px,1/c.width,1/c.height);g.drawArrays(g.TRIANGLES,0,3);return c}
 }
 const table=(c,lut=S.lut,log=S.log,n=33)=>luts[lut]&&S.mix>0||c.exp||c.temp||c.tint?buildTable(luts[lut],{exp:c.exp,temp:c.temp,tint:c.tint,mix:S.mix,log:c.isLog?"none":log,from:c.isLog?c.logKind||(LOG[log]?log:"milog"):"",p2020:c.p2020},n):null;
 
@@ -144,7 +154,7 @@ function marks(){PRE.forEach(([,o],i)=>$("pre_"+i).setAttribute("aria-current",O
 let lt=0;function later(){clearTimeout(lt);lt=setTimeout(()=>{ // 見本の並び
   if(playing||!cur.still)return;const k=240/Math.max(cur.w,cur.h),w=Math.round(cur.w*k),h=Math.round(cur.h*k),small=T=>{const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.drawImage(cur.still,0,0,w,h);if(T){const d=x.getImageData(0,0,w,h);applyTable(d.data,T);x.putImageData(d,0,0)}return c};
   if(!$("p1").hidden){const im=small(table(cur));PRE.forEach(([,o],i)=>{const f=setup(cur,{...S,...o},150),cv=$("pre_"+i).querySelector("canvas"),t=document.createElement("canvas");cv.width=f.P.W;cv.height=f.P.H;t.width=f.r.w;t.height=f.r.h;t.getContext("2d").drawImage(im,f.src.x*w,f.src.y*h,f.src.w*w,f.src.h*h,0,0,f.r.w,f.r.h);compose(cv.getContext("2d"),f,t)})}
-  if(!$("p2").hidden)["",...Object.keys(luts)].forEach((n,i)=>{const cv=$("lutRow").children[i].querySelector("canvas"),im=small(table(cur,n,n===S.lut?S.log:kind(n))),m=Math.min(w,h);cv.width=cv.height=m;cv.getContext("2d").drawImage(im,(w-m)/2,(h-m)/2,m,m,0,0,m,m)})},150)}
+  if(!$("p2").hidden)["",...Object.keys(luts)].forEach((n,i)=>{const cv=$("lutRow").children[i]?.querySelector("canvas");if(!cv)return;const im=small(table(cur,n,n===S.lut?S.log:kind(n))),m=Math.min(w,h);cv.width=cv.height=m;cv.getContext("2d").drawImage(im,(w-m)/2,(h-m)/2,m,m,0,0,m,m)})},150)}
 
 // ---- LUT（写真のほうと同じ保存場所） ----
 const db=new Promise(r=>{try{const q=indexedDB.open("shoton-luts",1);q.onupgradeneeded=()=>q.result.createObjectStore("l");q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
