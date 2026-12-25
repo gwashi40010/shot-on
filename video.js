@@ -1,17 +1,17 @@
 // 動画を並べて、LUTと「Shot on」の枠を付けて1本に書き出す
 import{Input,Output,BlobSource,BufferTarget,Mp4OutputFormat,CanvasSink,CanvasSource,AudioBufferSink,AudioBufferSource,ALL_FORMATS,canEncodeVideo,canEncodeAudio}from"./mediabunny.min.mjs";
 const $=i=>document.getElementById(i),esc=x=>String(x).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const S={layout:"full",asp:.5625,frame:"white",mcol:"maker",cus:"#2b50e0",border:.025,zoom:1,pos:.5,tsize:1,text:true,mix:1,log:"none",lut:"",size:"1080",fps:"30"};
+const S={layout:"auto",asp:.5625,frame:"white",mcol:"maker",cus:"#2b50e0",border:.025,zoom:1,tsize:1,text:true,mix:1,log:"none",lut:"",size:"1080",fps:"30"};
 const KEY="shoton-video-v1",NAMES="shoton-names";
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 {const o=load(KEY,{});for(const k in S)if(typeof o[k]===typeof S[k])S[k]=o[k]}
 const RANGES={colR:[["exp","明るさ",-2,2,.05],["temp","色温度",-1,1,.02],["tint","色かぶり",-1,1,.02],["mix","LUTの強さ",0,1,.01]],frmR:[["border","枠の太さ",.005,.08,.001],["zoom","動画の大きさ",.6,1.1,.01],["pos","切れる位置",0,1,.01]],txtR:[["tsize","文字の大きさ",.6,1.8,.02]]};
-const PER=["exp","temp","tint"],SEG={layout:[["full","いっぱい"],["card","ぼかし背景"]],asp:[[.5625,"9:16"],[.8,"4:5"],[1,"1:1"],[4/3,"4:3"],[16/9,"16:9"]],frame:[["white","白い枠"],["black","黒い枠"]],mcol:[["maker","メーカーの色"],["match","枠に合わせる"],["pick","自分で選ぶ"]]};
+const PER=["exp","temp","tint","pos"],SEG={layout:[["auto","おまかせ"],["full","いっぱい"],["card","ぼかし背景"]],asp:[[.5625,"9:16"],[.8,"4:5"],[1,"1:1"],[4/3,"4:3"],[16/9,"16:9"]],frame:[["white","白い枠"],["black","黒い枠"]],mcol:[["maker","メーカーの色"],["match","枠に合わせる"],["pick","自分で選ぶ"]]};
 const TX=[["model","機種名"],["lens","レンズ名"],["focal","焦点距離"],["f","F値"],["ss","シャッター"],["iso","ISO"],["memo","ひとこと"]];
 const CODE={"24030PN60G":"Xiaomi 14 Ultra","24031PN0DC":"Xiaomi 14 Ultra"}; // 型番しか残らない機種の呼び名
 const luts={},list=[];let cur,playing=false,timer=0;
 
-const demo={demo:true,still:demoPhoto(),w:1500,h:1000,in:0,out:0,t:{...EMPTY,make:"Xiaomi",model:"Xiaomi 14 Ultra",memo:"4K 30fps"},exp:0,temp:0,tint:0};cur=demo;
+const demo={demo:true,still:demoPhoto(),w:1500,h:1000,in:0,out:0,t:{...EMPTY,make:"Xiaomi",model:"Xiaomi 14 Ultra",memo:"4K 30fps"},exp:0,temp:0,tint:0,pos:.5};cur=demo;
 const say=(m,ms=4500)=>{$("msg").textContent=m;$("msg").hidden=!m;clearTimeout(timer);if(m&&ms)timer=setTimeout(()=>$("msg").hidden=true,ms)};
 
 // ---- LUTを当てる（GPU。使えないときはCPU） ----
@@ -35,8 +35,8 @@ const table=(c,lut=S.lut,log=S.log)=>luts[lut]&&S.mix>0||c.exp||c.temp||c.tint?b
 
 // ---- 1コマの組み立て ----
 function setup(c,s,short){ // 枠と文字は先に1枚描いておき、毎コマ重ねる
-  const x=document.createElement("canvas"),g=x.getContext("2d");let q=s,P=plan(c.w,c.h,s,c.t,short,g);
-  if(s.layout==="full"&&Math.min(P.photo.src.w,P.photo.src.h)<.65){q={...s,layout:"card"};P=plan(c.w,c.h,q,c.t,short,g)}
+  const x=document.createElement("canvas"),g=x.getContext("2d");s={...s,pos:c.pos};let q=s.layout==="auto"?{...s,layout:"full"}:s,P=plan(c.w,c.h,q,c.t,short,g);
+  if(s.layout==="auto"&&Math.min(P.photo.src.w,P.photo.src.h)<.65){q={...s,layout:"card"};P=plan(c.w,c.h,q,c.t,short,g)}
   P.W&=~1;P.H&=~1;x.width=P.W;x.height=P.H;const u=P.u,r={x:Math.round(P.photo.x*u),y:Math.round(P.photo.y*u),w:Math.round(P.photo.w*u),h:Math.round(P.photo.h*u)};
   drawPaper(g,P,q);g.clearRect(r.x,r.y,r.w,r.h);drawText(g,P,q,c.t);
   return{P,s:q,over:x,r,src:P.photo.src||{x:0,y:0,w:1,h:1}}}
@@ -95,7 +95,7 @@ async function open(f){
   const k=Math.min(1,960/Math.max(w,h)),still=(await new CanvasSink(vt,{width:Math.round(w*k),height:Math.round(h*k),fit:"fill"}).getCanvas(first+Math.min(.3,dur/2)))?.canvas;
   const t=await readInfo(f).catch(()=>({...EMPTY})),m=Math.min(w,h);if(!t.memo)t.memo=(m>=2100?"4K":m>=1400?"2.7K":m>=1000?"FHD":m+"p")+" "+fps+"fps";
   const q=document.createElement("canvas"),z=132/Math.min(w,h);q.width=w*z;q.height=h*z;if(still)q.getContext("2d").drawImage(still,0,0,q.width,q.height);
-  return{file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,hdr:await vt.hasHighDynamicRange().catch(()=>false)}}
+  return{file:f,name:f.name,input,vt,at:at&&await at.canDecode()?at:null,first,dur,w,h,fps,v,still,thumb:q.toDataURL("image/jpeg",.7),in:0,out:dur,snd:true,t,exp:0,temp:0,tint:0,pos:.5,hdr:await vt.hasHighDynamicRange().catch(()=>false)}}
 $("fMov").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(!fs.length)return;pause();$("save").disabled=true;let bad="",add=null;
   for(let i=0;i<fs.length;i++){say(`読み込み中… ${i+1} / ${fs.length}`,0);try{const c=await open(fs[i]);list.push(c);add||=c}catch(x){bad=x.message}}
   $("save").disabled=false;say(bad,9000);if(add){cur=add;sync();draw()}};
@@ -106,11 +106,11 @@ for(const id in SEG)$(id).innerHTML=SEG[id].map(([v,n],i)=>`<button type="button
 $("texts").innerHTML=TX.map(([k,n])=>`<label class="f" for="t_${k}">${n}<input type="text" id="t_${k}" autocomplete="off"></label>`).join("")+`<label class="f" for="text">文字を付ける<select id="text"><option value="1">付ける</option><option value="0">付けない</option></select></label>`;
 const box=k=>PER.includes(k)?cur:S,clock=s=>`${Math.floor(s/60)}:${(s%60).toFixed(1).padStart(4,"0")}`;
 function sync(){
-  for(const id in RANGES)for(const[k]of RANGES[id]){const v=box(k)[k];$("r_"+k).value=v;$("o_"+k).textContent=k==="border"?(v*100).toFixed(1):PER.includes(k)?(v>0?"+":"")+(+v).toFixed(2):Math.round(v*100)}
+  for(const id in RANGES)for(const[k]of RANGES[id]){const v=box(k)[k];$("r_"+k).value=v;$("o_"+k).textContent=k==="border"?(v*100).toFixed(1):PER.includes(k)&&k!=="pos"?(v>0?"+":"")+(+v).toFixed(2):Math.round(v*100)}
   for(const id in SEG)SEG[id].forEach(([v],i)=>$(id+"_"+i).setAttribute("aria-pressed",id==="asp"?Math.abs(v-S.asp)<.001:v===S[id]));
   for(const[k]of TX)if(document.activeElement!==$("t_"+k))$("t_"+k).value=cur.t[k]||"";
   for(const k of["log","size","fps","cus"])$(k).value=S[k];$("text").value=S.text?"1":"0";
-  $("w_zoom").hidden=S.layout!=="card";$("w_pos").hidden=S.layout!=="full";$("cusWrap").hidden=S.mcol!=="pick";const has=!!luts[S.lut];$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").hidden=!has;$("same").hidden=list.length<2;
+  $("w_zoom").hidden=S.layout==="full";$("w_pos").hidden=S.layout==="card";$("cusWrap").hidden=S.mcol!=="pick";const has=!!luts[S.lut];$("w_mix").hidden=!has;$("log").closest("label").hidden=!has;$("lutDel").hidden=!has;$("same").hidden=list.length<2;
   $("edit").hidden=!!cur.demo;$("strip").hidden=!list.length;$("save").disabled=!list.length;
   if(!cur.demo){for(const[i,k,o]of[["in","in","oin"],["outp","out","oout"]]){$(i).max=cur.dur;$(i).value=cur[k];$(o).textContent=clock(cur[k])}$("snd").value=cur.snd?"1":"0";$("snd").disabled=!cur.at;const i=list.indexOf(cur);$("mvL").disabled=!i;$("mvR").disabled=i===list.length-1;
     $("info").textContent=`${i+1}本目 ${(cur.out-cur.in).toFixed(1)}秒　全部で ${clock(total())}`+(cur.t.model?"":"　機種名が残っていないので「文字・保存」で入力してください。")+(cur.hdr?"　HDRの動画なので、書き出すと明るさが変わって見えることがあります。":"")}
