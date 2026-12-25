@@ -1,5 +1,5 @@
 // アプリの部品をスマホに置いておき、電波がなくても開けるようにする
-const V="shoton-v14",SHELL=["./","index.html","core.js?v=14","app.js?v=14","video.html","help.js?v=14","video.js?v=14","mediabunny.min.mjs","aac-encoder.min.mjs","film.cube?v=14","manifest.webmanifest","icon-192.png","icon-512.png"];
+const V="shoton-v15",SHELL=["./","index.html","core.js?v=15","app.js?v=15","video.html","help.js?v=15","video.js?v=15","mediabunny.min.mjs","aac-encoder.min.mjs","film.cube?v=15","manifest.webmanifest","icon-192.png","icon-512.png"];
 addEventListener("install",e=>{skipWaiting();e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(x=>new Request(x,{cache:"reload"})))))});
 addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k!==V&&k!=="shoton-share")await caches.delete(k);await clients.claim()})()));
 addEventListener("fetch",e=>{
